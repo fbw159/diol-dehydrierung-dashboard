@@ -1,0 +1,17 @@
+{
+  "name": "diol-dehydrierung-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dashboard: Wärmebedarf der Dehydrierung von Diol/Lacton-Paaren als flüssige Wasserstoffspeicher (LOHC) im Vergleich zu 1,4-Butandiol/γ-Butyrolacton",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "strukturen": "node tools/strukturen-erzeugen.mjs"
+  },
+  "engines": {
+    "node": ">=21"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@rdkit/rdkit": "^2026.9.3"
+  }
+}

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Diole als Wasserstoffspeicher – Wärmebedarf der Dehydrierung</title>
+  <meta name="description" content="Vergleich von Diol/Lacton-Paaren als flüssige Wasserstoffspeicher: Wärmebedarf der Dehydrierung, Reaktionsgleichungen, Strukturformeln, Stoffdaten und Quellen.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3l11 6.5v13L16 29 5 22.5v-13z' fill='none' stroke='%231b2430' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%2368c25a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/dashboard.css">
+</head>
+<body>
+  <a class="sprung" href="#inhalt">Zum Inhalt springen</a>
+
+  <header class="kopf">
+    <div class="rahmen">
+      <div>
+        <h1>Diole als Wasserstoffspeicher</h1>
+        <p>Wärmebedarf der Dehydrierung von Diol/Lacton-Paaren im Vergleich zu <span class="nb">1,4-Butandiol/γ-Butyrolacton</span></p>
+      </div>
+      <nav class="reiter" aria-label="Bereiche">
+        <a href="#/uebersicht" data-ansicht="uebersicht"><span>Übersicht</span></a>
+        <a href="#/kandidaten" data-ansicht="kandidaten"><span>Kandidaten</span></a>
+        <a href="#/stoffdaten" data-ansicht="stoffdaten"><span>Stoffdaten</span></a>
+        <a href="#/methodik" data-ansicht="methodik"><span>Methodik</span></a>
+        <a href="#/quellen" data-ansicht="quellen"><span>Quellen</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="parameter" id="parameter" aria-label="Prozessparameter">
+    <div class="rahmen">
+      <fieldset class="steuer">
+        <legend>Vorgabe</legend>
+        <div class="segment">
+          <label><input type="radio" name="modus" value="umsatz"><span>Umsatz</span></label>
+          <label><input type="radio" name="modus" value="temperatur"><span>Temperatur</span></label>
+        </div>
+      </fieldset>
+      <div class="steuer" id="steuer-X">
+        <label for="X-zahl">Zielumsatz X</label>
+        <div class="feld">
+          <input type="range" id="X-regler" min="50" max="99.5" step="0.5" aria-label="Zielumsatz X, Schieberegler">
+          <input type="number" id="X-zahl" min="50" max="99.5" step="0.5">
+          <span class="einheit">%</span>
+        </div>
+      </div>
+      <div class="steuer" id="steuer-T" hidden>
+        <label for="T-zahl">Reaktortemperatur T<sub>R</sub></label>
+        <div class="feld">
+          <input type="range" id="T-regler" min="40" max="300" step="1" aria-label="Reaktortemperatur, Schieberegler">
+          <input type="number" id="T-zahl" min="40" max="300" step="1">
+          <span class="einheit">°C</span>
+        </div>
+      </div>
+      <div class="steuer">
+        <label for="p-zahl">Druck p</label>
+        <div class="feld"><input type="number" id="p-zahl" min="0.2" max="10" step="0.1"><span class="einheit">bar</span></div>
+      </div>
+      <div class="steuer">
+        <label for="T0-zahl">Zulauftemperatur</label>
+        <div class="feld"><input type="number" id="T0-zahl" min="0" max="150" step="1"><span class="einheit">°C</span></div>
+      </div>
+      <div class="steuer">
+        <label for="eta-zahl">Wärmerückgewinnung η</label>
+        <div class="feld"><input type="number" id="eta-zahl" min="0" max="90" step="5"><span class="einheit">%</span></div>
+      </div>
+      <fieldset class="steuer">
+        <legend>Systeme</legend>
+        <div class="segment">
+          <label><input type="radio" name="auswahl" value="shortlist"><span>Shortlist</span></label>
+          <label><input type="radio" name="auswahl" value="alle"><span>Alle</span></label>
+        </div>
+      </fieldset>
+      <div class="knoepfe">
+        <button type="button" class="knopf" id="zuruecksetzen">Zurücksetzen</button>
+        <button type="button" class="knopf" id="link-kopieren">Link kopieren</button>
+      </div>
+      <p class="visuell-versteckt" id="ansage" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <main id="inhalt" class="rahmen" tabindex="-1">
+
+    <!-- =============================================================== Übersicht -->
+    <section class="ansicht" id="ansicht-uebersicht" aria-label="Übersicht">
+      <div class="auftakt">
+        <p class="ergebnis" id="ergebnis"></p>
+        <figure class="schema" id="schema"></figure>
+      </div>
+
+      <section class="tafel" aria-labelledby="t-balken">
+        <div class="tafel-kopf">
+          <div>
+            <h2 id="t-balken">Wärmebedarf je mol H<sub>2</sub></h2>
+            <p id="balken-unterzeile"></p>
+          </div>
+        </div>
+        <div id="balken"></div>
+        <p class="fussnote">Modellrechnung: kontinuierlicher Flüssigphasenreaktor im Gleichgewicht, Zulauf reines Diol, ideale Mischung. Zeile anklicken, um ein System auszuwählen. Alle Werte stehen auch in der Vergleichstabelle unten; Rechenweg unter Methodik.</p>
+      </section>
+
+      <div class="zweispaltig">
+        <section class="tafel" aria-labelledby="t-verlauf">
+          <div class="tafel-kopf">
+            <div>
+              <h2 id="t-verlauf">Verlauf über dem Zielumsatz</h2>
+              <p>Druck, Zulauf und Wärmerückgewinnung wie eingestellt; der Punkt zeigt den aktuellen Betriebspunkt.</p>
+            </div>
+            <div class="umschalter" id="verlauf-groesse" role="group" aria-label="Dargestellte Größe">
+              <button type="button" data-groesse="q">Wärmebedarf</button>
+              <button type="button" data-groesse="T">Temperatur</button>
+              <button type="button" data-groesse="dampf">Dampf im H₂</button>
+            </div>
+          </div>
+          <div id="verlauf-legende"></div>
+          <div class="diagramm" id="verlauf"></div>
+          <details class="tabellenansicht" id="verlauf-tabelle">
+            <summary>Werte als Tabelle</summary>
+            <div class="tabelle-rahmen"></div>
+          </details>
+        </section>
+        <section class="tafel profil" id="profil" aria-labelledby="t-profil"></section>
+      </div>
+
+      <section aria-labelledby="t-vergleich">
+        <div class="tafel-kopf">
+          <div>
+            <h2 id="t-vergleich">Vergleichstabelle</h2>
+            <p>Spaltenkopf anklicken zum Sortieren, Systemnamen anklicken zum Auswählen.</p>
+          </div>
+        </div>
+        <div class="tabelle-rahmen"><table class="daten" id="vergleich"></table></div>
+      </section>
+    </section>
+
+    <!-- =============================================================== Kandidaten -->
+    <section class="ansicht" id="ansicht-kandidaten" aria-label="Kandidaten" hidden>
+      <header class="ansicht-kopf">
+        <h2>Kandidaten</h2>
+        <p>Reaktionsgleichungen mit Strukturformeln und Datenblatt je System. Grün markiert ist der Substituent R am Grundgerüst des 1,5-Pentandiols bzw. δ-Valerolactons. Die Zahlen rechts gelten für die eingestellten Prozessparameter; ein Klick auf eine Zeile öffnet das Datenblatt.</p>
+      </header>
+      <div id="kandidaten-liste"></div>
+    </section>
+
+    <!-- =============================================================== Stoffdaten -->
+    <section class="ansicht" id="ansicht-stoffdaten" aria-label="Stoffdaten" hidden>
+      <header class="ansicht-kopf">
+        <h2>Stoffdaten</h2>
+        <p>Thermochemische Daten der flüssigen Diole und Lactone bei 298,15 K. Zeiger auf einen Wert halten oder ihn mit der Tabulatortaste ansteuern, um Herkunft und Hinweise zu sehen. Die hochgestellten Zahlen verweisen auf die Quellen.</p>
+        <p class="arten" id="arten-legende"></p>
+      </header>
+      <div class="tabelle-rahmen"><table class="daten" id="stofftabelle"></table></div>
+
+      <section class="tafel" aria-labelledby="t-dampf">
+        <div class="tafel-kopf">
+          <div>
+            <h2 id="t-dampf">Dampfdruckmodell und Messwerte</h2>
+            <p>Prüfung der Dampfdruckdaten, mit denen die Verdampfung im Reaktor berechnet wird: oben Dampfdruck, unten Abweichung des Modells von den Messwerten.</p>
+          </div>
+          <div class="umschalter" id="dampf-wahl" role="group" aria-label="Stoff"></div>
+        </div>
+        <div id="dampf-legende"></div>
+        <div class="diagramm" id="dampf-diagramm"></div>
+        <div class="tabelle-rahmen" style="margin-top:14px"><table class="daten" id="dampf-tabelle"></table></div>
+      </section>
+    </section>
+
+    <!-- =============================================================== Methodik -->
+    <section class="ansicht" id="ansicht-methodik" aria-label="Methodik" hidden>
+      <article class="text">
+        <header class="ansicht-kopf">
+          <h2>Methodik</h2>
+          <p>Das Dashboard berechnet, wie viel Wärme ein Dehydrierreaktor je freigesetztem Mol Wasserstoff braucht, und vergleicht Diol/Lacton-Paare mit dem Referenzsystem 1,4-Butandiol/γ-Butyrolacton. Alle Zahlenwerte stehen in <code>docs/js/daten.js</code>, gerechnet wird in <code>docs/js/energiebilanz.js</code>.</p>
+        </header>
+
+        <h3>Bilanzraum und Annahmen</h3>
+        <ul>
+          <li>Kontinuierlicher Reaktor mit flüssiger Phase. Am Austritt herrschen chemisches Gleichgewicht und Phasengleichgewicht bei der Reaktortemperatur <i>T</i><sub>R</sub> und dem Druck <i>p</i>.</li>
+          <li>Zulauf ist reines Diol mit der Zulauftemperatur <i>T</i><sub>Z</sub>. Der Wasserstoff verlässt den Reaktor gesättigt mit Diol- und Lactondampf (Raoult’sches Gesetz, ideale flüssige Mischung, ideales Gas).</li>
+          <li>Reaktionsenthalpie und -entropie gelten für die flüssige Phase bei 298,15 K und werden als temperaturunabhängig angenommen (Δ<sub>r</sub><i>c</i><sub><i>p</i></sub> ≈ 0).</li>
+          <li>Die Wärmerückgewinnung <i>η</i> verringert nur das Aufheizen des Zulaufs (Wärmeübertrager zwischen Produkt und Zulauf). Die Verdampfungswärme des mitgerissenen Dampfes wird nicht zurückgewonnen.</li>
+          <li>Nicht enthalten sind Kinetik und Katalysator, Nebenreaktionen (etwa die Dehydrierung sekundärer OH-Gruppen zum Keton oder Dehydratisierung), Wärmeverluste, die Verdichtung des Wasserstoffs sowie Kondensation und Rückführung des Dampfes.</li>
+        </ul>
+
+        <h3>Reaktion</h3>
+        <div class="formel"><span>Diol(l) ⇌ Lacton(l) + 2 H<sub>2</sub>(g)</span><span class="nr">(1)</span></div>
+
+        <h3>Wärmebedarf je mol H<sub>2</sub></h3>
+        <div class="formel"><span><i>q</i> = <i>q</i><sub>R</sub> + <i>q</i><sub>A</sub> + <i>q</i><sub>V</sub></span><span class="nr">(2)</span></div>
+        <div class="formel"><span><i>q</i><sub>R</sub> = Δ<sub>r</sub><i>H</i>° / 2</span><span class="nr">(3)</span>
+          <small>Reaktionsenthalpie: Δ<sub>r</sub><i>H</i>° gilt für die Gesamtreaktion (1) mit 2 mol H<sub>2</sub>.</small></div>
+        <div class="formel"><span><i>q</i><sub>A</sub> = (1 − <i>η</i>) · [<i>c</i><sub><i>p</i>,l</sub>(Diol) · (<i>T</i><sub>R</sub> − <i>T</i><sub>Z</sub>) + Δ<sub>fus</sub><i>H</i>] / (2<i>X</i>)</span><span class="nr">(4)</span>
+          <small>Aufheizen des Zulaufs, bei 1,4-Butandiol unter 19,5 °C einschließlich Schmelzen. Je mol Diol entstehen 2<i>X</i> mol H<sub>2</sub>.</small></div>
+        <div class="formel"><span><i>q</i><sub>V</sub> = [<i>X</i> · <i>p</i><span class="ss"><span>s</span><span>L</span></span> · Δ<sub>vap</sub><i>H</i><sub>L</sub> + (1 − <i>X</i>) · <i>p</i><span class="ss"><span>s</span><span>D</span></span> · Δ<sub>vap</sub><i>H</i><sub>D</sub>] / <i>p</i><sub>H₂</sub></span><span class="nr">(5)</span>
+          <small>Verdampfung: Mit jedem Mol H<sub>2</sub> verlassen <i>x</i><sub><i>i</i></sub><i>p</i><span class="ss"><span>s</span><span><i>i</i></span></span>/<i>p</i><sub>H₂</sub> Mol Lacton (L) bzw. Diol (D) den Reaktor als Dampf. Dampfdrücke und Verdampfungsenthalpien gelten bei <i>T</i><sub>R</sub>.</small></div>
+
+        <h3>Gleichgewicht</h3>
+        <div class="formel"><span><i>K</i>(<i>T</i>) = exp(−Δ<sub>r</sub><i>H</i>°/(<i>RT</i>) + Δ<sub>r</sub><i>S</i>°/<i>R</i>) = <i>X</i>/(1 − <i>X</i>) · (<i>p</i><sub>H₂</sub>/<i>p</i>°)<sup>2</sup></span><span class="nr">(6)</span></div>
+        <div class="formel"><span><i>p</i><sub>H₂</sub> = <i>p</i> − <i>X</i> · <i>p</i><span class="ss"><span>s</span><span>L</span></span>(<i>T</i>) − (1 − <i>X</i>) · <i>p</i><span class="ss"><span>s</span><span>D</span></span>(<i>T</i>)</span><span class="nr">(7)</span>
+          <small>Vorgabe „Zielumsatz“: gesucht ist die Reaktortemperatur, bei der das Gleichgewicht den Umsatz <i>X</i> erreicht. Vorgabe „Reaktortemperatur“: gesucht ist der Gleichgewichtsumsatz. Ist der Dampfdruck der Mischung größer als <i>p</i>, siedet sie – dann ist kein Flüssigphasenbetrieb möglich.</small></div>
+        <div class="formel"><span><i>T</i><sub>eq</sub> = Δ<sub>r</sub><i>H</i>° / Δ<sub>r</sub><i>S</i>°</span><span class="nr">(8)</span>
+          <small>Temperatur, bei der <i>K</i> = 1 ist (Standarddruck <i>p</i>° = 0,1 MPa).</small></div>
+
+        <h3>Dampfdruck</h3>
+        <div class="formel"><span>ln(<i>p</i><sup>s</sup>/<i>p</i>°) = −[Δ<sub>vap</sub><i>H</i>(<i>T</i>) − <i>T</i> · Δ<sub>vap</sub><i>S</i>(<i>T</i>)] / (<i>RT</i>)</span><span class="nr">(9)</span></div>
+        <div class="formel"><span>Δ<sub>vap</sub><i>H</i>(<i>T</i>) = Δ<sub>vap</sub><i>H</i>°(298,15 K) + Δ<span class="ss"><span>g</span><span>l</span></span><i>c</i><sub><i>p</i></sub> · (<i>T</i> − 298,15 K)</span><span class="nr">(10)</span></div>
+        <div class="formel"><span>Δ<sub>vap</sub><i>S</i>(<i>T</i>) = Δ<sub>vap</sub><i>S</i>°(298,15 K) + Δ<span class="ss"><span>g</span><span>l</span></span><i>c</i><sub><i>p</i></sub> · ln(<i>T</i>/298,15 K)</span><span class="nr">(11)</span>
+          <small>Diese Form nutzt die Arbeitsgruppe Verevkin für Dampfdruckdaten; sie entspricht der Clarke-Glew-Gleichung. Die Prüfung gegen Messwerte steht unter Stoffdaten.</small></div>
+
+        <h3>Kennzahlen</h3>
+        <dl class="begriffe">
+          <dt>Anteil am Heizwert</dt><dd>Wärmebedarf bezogen auf den unteren Heizwert von Wasserstoff (241,8 kJ/mol).</dd>
+          <dt>Spezifischer Wärmebedarf</dt><dd>Wärmebedarf in kWh je kg H<sub>2</sub> (1 kWh = 3,6 MJ, <i>M</i>(H<sub>2</sub>) = 2,016 g/mol).</dd>
+          <dt>H<sub>2</sub>-Kapazität</dt><dd>Freisetzbarer Wasserstoff in Gewichtsprozent des Diols (4 H-Atome je Molekül).</dd>
+          <dt>Dampf im H<sub>2</sub>-Strom</dt><dd>Masse an Diol und Lacton, die mit 1 kg H<sub>2</sub> den Reaktor verlässt und kondensiert werden muss.</dd>
+          <dt>Δ<sub>r</sub>H-Puffer</dt><dd>Um so viel dürfte die Reaktionsenthalpie je mol H<sub>2</sub> eines Systems höher liegen, bis sein Wärmebedarf dem der Referenz entspricht – bei sonst gleichen Daten. Ein negativer Wert gibt an, um wie viel sie sinken müsste. Die Kennzahl zeigt, wie robust ein Vorteil gegenüber der Unsicherheit der Reaktionsenthalpie (typisch 1–2 kJ/mol) ist.</dd>
+        </dl>
+
+        <h3>Auswahl der Shortlist</h3>
+        <p id="shortlist-text"></p>
+
+        <h3>Kennzeichnung der Daten</h3>
+        <p>Jeder Zahlenwert trägt eine Kennzeichnung seiner Herkunft und die Nummern seiner Quellen (siehe Quellen).</p>
+        <p class="arten" id="arten-legende-methodik"></p>
+
+        <h3>Datenhinweise</h3>
+        <p>Bei der Auswertung aufgefallene Unstimmigkeiten und getroffene Annahmen:</p>
+        <div class="hinweise" id="hinweise"></div>
+      </article>
+    </section>
+
+    <!-- =============================================================== Quellen -->
+    <section class="ansicht" id="ansicht-quellen" aria-label="Quellen" hidden>
+      <header class="ansicht-kopf">
+        <h2>Quellen</h2>
+        <p>Die Nummern erscheinen hochgestellt an jedem Zahlenwert. Arbeiten der Arbeitsgruppe stehen zuerst. Unter jeder Quelle steht, wofür sie im Dashboard verwendet wird.</p>
+      </header>
+      <div id="quellen-liste"></div>
+    </section>
+  </main>
+
+  <footer class="fuss">
+    <div class="rahmen">
+      <p>Datenstand <span id="stand"></span>. Modellrechnung zur Vorauswahl von Kandidaten, keine Reaktorauslegung.</p>
+      <p>Daten: docs/js/daten.js, Rechenkern: docs/js/energiebilanz.js, Prüfungen: npm test. Strukturformeln mit RDKit erzeugt; Schrift STIX Two Text (SIL Open Font License).</p>
+    </div>
+  </footer>
+
+  <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+  <noscript><p class="rahmen">Dieses Dashboard braucht JavaScript.</p></noscript>
+
+  <script src="js/daten.js"></script>
+  <script src="js/energiebilanz.js"></script>
+  <script src="js/strukturen.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

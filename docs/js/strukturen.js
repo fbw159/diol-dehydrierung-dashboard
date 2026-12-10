@@ -1,0 +1,30 @@
+// Automatisch erzeugt von tools/strukturen-erzeugen.mjs (npm run strukturen) – nicht von Hand ändern.
+// Breite und Höhe der Strukturformeln in px bei gleicher Bindungslänge (30 px).
+window.STRUKTUREN = {
+  "BDO":[174,35],
+  "GBL":[86,64],
+  "PDO15":[200,28],
+  "DVL":[90,74],
+  "HxDO15":[200,68],
+  "M3PDO15":[200,68],
+  "M3HxDO15":[200,68],
+  "M2HxDO15":[200,101],
+  "DM22PDO15":[200,58],
+  "DM33PDO15":[200,64],
+  "HpDO15":[200,84],
+  "M6HpDO15":[200,84],
+  "DM66HpDO15":[200,94],
+  "Ph1PDO15":[200,128],
+  "M2DVL":[92,113],
+  "M4DVL":[126,77],
+  "DM24DVL":[126,116],
+  "DM25DVL":[92,147],
+  "DM55DVL":[94,100],
+  "DM44DVL":[130,90],
+  "Et2DVL":[100,128],
+  "iPr2DVL":[100,128],
+  "tBu2DVL":[100,139],
+  "Ph2DVL":[100,173],
+  "schema-diol":[200,68],
+  "schema-lacton":[92,114]
+};
