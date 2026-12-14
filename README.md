@@ -18,15 +18,16 @@ Reaktionsenthalpie Δ<sub>r</sub>H° (298 K) geordnet.
 
 | Bereich | Inhalt |
 |---|---|
-| Übersicht | Ergebnis in einem Satz, Wärmebedarf je System (gestapelt), Verlauf über dem Zielumsatz, ausgewähltes System, sortierbare Vergleichstabelle |
-| Kandidaten | Reaktionsgleichungen mit Strukturformeln (Substituent R grün markiert) und Datenblatt je System |
-| Stoffdaten | Daten aller 24 Stoffe bei 298 K mit Herkunft; Wärmekapazität, Verdampfungsenthalpie und Dampfdruck bei wählbarer Temperatur; Modelle für Wärmekapazität und Dampfdruck gegen Messwerte |
-| Methodik | Herleitung Schritt für Schritt (Gl. 1–21): Gleichgewicht, Gleichgewichtstemperatur, Reaktortemperatur bei Zielumsatz, temperaturabhängige Stoffwerte, Wärmebedarf; Rechenbeispiel mit den Zahlen des ausgewählten Systems; Kennzahlen, Datenhinweise |
+| Übersicht | Ergebnis in einem Satz; Wärmebedarf je System (gestapelt) neben dem ausgewählten System mit Reaktionsgleichung, Anteilen und Kennzahlen; Verlauf über dem Zielumsatz; sortierbare Vergleichstabelle |
+| Kandidaten | Vergleichsliste mit Reaktionsgleichungen und Strukturformeln (Substituent R grün markiert) und den wichtigsten Zahlen in ausgerichteten Spalten; Datenblatt je System zum Aufklappen |
+| Stoffdaten | Drei Unterbereiche: Daten aller 24 Stoffe bei 298 K mit Herkunft; Wärmekapazität, Verdampfungsenthalpie und Dampfdruck bei wählbarer Temperatur; Modelle für Wärmekapazität und Dampfdruck gegen Messwerte |
+| Methodik | Bilanzskizze mit den Zahlen des ausgewählten Systems; Herleitung Schritt für Schritt in zwölf Abschnitten mit mitlaufendem Inhaltsverzeichnis (Gl. 1–21): Gleichgewicht, Gleichgewichtstemperatur, Reaktortemperatur bei Zielumsatz, temperaturabhängige Stoffwerte, Wärmebedarf; Rechenbeispiel mit den Zahlen des ausgewählten Systems; Kennzahlen, Datenhinweise |
 | Quellen | Alle verwendeten Quellen, Arbeiten der Arbeitsgruppe zuerst, mit „wofür verwendet“ |
 
 Prozessparameter (Zielumsatz oder Reaktortemperatur, Druck, Zulauftemperatur, Wärmerückgewinnung,
-Shortlist/alle Systeme) stehen in der Leiste oben. Sie werden in der Adresszeile gespeichert –
-ein kopierter Link öffnet genau dieselbe Ansicht.
+Shortlist/alle Systeme) stehen in der Leiste oben; sie läuft beim Rollen mit. In schmalen Fenstern
+zeigt sie eine Kurzfassung der Einstellungen, die Felder klappen über „Parameter“ auf. Die
+Einstellungen werden in der Adresszeile gespeichert – ein kopierter Link öffnet genau dieselbe Ansicht.
 
 Jeder Zahlenwert ist gekennzeichnet (● Messung, ◐ Auswertung, ○ Schätzung, ◇ berechnet) und trägt
 die Nummern seiner Quellen; Zeiger oder Tastaturfokus auf einem Wert zeigen Herkunft und Hinweise.
@@ -41,13 +42,14 @@ die Nummern seiner Quellen; Zeiger oder Tastaturfokus auf einem Wert zeigen Herk
 ```
 docs/                     die Webseite (GitHub Pages)
   index.html              Seitengerüst und Methodiktext
-  css/dashboard.css       Gestaltung (hell/dunkel)
+  css/dashboard.css       Gestaltung (hell/dunkel, breite und schmale Fenster, Druck)
   js/daten.js             alle Stoff- und Reaktionsdaten mit Quellen – einzige Datenquelle
   js/energiebilanz.js     Rechenkern (Gleichgewicht, Dampfdruck, Wärmebedarf)
   js/app.js               Oberfläche und Diagramme (ohne externe Bibliotheken)
   js/strukturen.js        Abmessungen der Strukturformeln (automatisch erzeugt)
   img/strukturen/*.svg    Strukturformeln (automatisch erzeugt)
-  fonts/                  STIX Two Text (SIL Open Font License, siehe OFL.txt)
+  fonts/                  Sofia Sans (Bedienung, Tabellen, Diagramme) und STIX Two (Überschriften, Formeln,
+                          Lesetext); beide SIL Open Font License, siehe OFL-*.txt
 tests/                    Prüfungen der Daten und des Rechenkerns (npm test)
 tools/
   strukturen-erzeugen.mjs Strukturformeln aus den SMILES in daten.js zeichnen (RDKit)
@@ -131,5 +133,6 @@ Repositorys.
 
 ## Lizenz
 
-Für Code und Daten ist noch keine Lizenz festgelegt. Die Schrift STIX Two Text steht unter der
-SIL Open Font License 1.1 (`docs/fonts/OFL.txt`).
+Für Code und Daten ist noch keine Lizenz festgelegt. Die Schriften Sofia Sans und STIX Two (Text und
+ein Auszug der Formelzeichen aus STIX Two Math) stehen unter der SIL Open Font License 1.1
+(`docs/fonts/OFL-SofiaSans.txt`, `docs/fonts/OFL-STIX.txt`).

@@ -13,7 +13,7 @@
  *    6  Bausteine (Werte mit Herkunft, Strukturformeln, Reaktionsgleichung)
  *    7  Übersicht
  *    8  Kandidaten
- *    9  Stoffdaten
+ *    9  Stoffdaten             (drei Unterbereiche: #/stoffdaten/daten | temperatur | modell)
  *   10  Methodik und Quellen
  *   11  Parameterleiste, Navigation, Start
  */
@@ -215,6 +215,7 @@
   const ANSICHTEN = ['uebersicht', 'kandidaten', 'stoffdaten', 'methodik', 'quellen'];
   const TITEL = { uebersicht: 'Übersicht', kandidaten: 'Kandidaten', stoffdaten: 'Stoffdaten', methodik: 'Methodik', quellen: 'Quellen' };
   const MIT_PARAMETERN = ['uebersicht', 'kandidaten', 'methodik'];
+  const STOFF_TEILE = ['daten', 'temperatur', 'modell'];
   const V = D.voreinstellungen;
   const GRENZEN = { X: [50, 99.5], T: [40, 300], p: [0.2, 10], T0: [0, 150], eta: [0, 90] };
 
@@ -233,6 +234,7 @@
     dampfStoff: 'GBL',          // Stoffdaten: Dampfdruckvergleich
     cpStoff: 'BDO',             // Stoffdaten: Vergleich der Wärmekapazität
     stoffT_C: 150,              // Stoffdaten: Temperatur für die berechneten Stoffwerte
+    stoffTeil: 'daten',         // Stoffdaten: daten | temperatur | modell
     sortierung: { spalte: 'dRH', richtung: 1 }
   };
 
@@ -277,7 +279,11 @@
 
   /** Adresszeile und Reiter-Links an den Zustand anpassen (ohne neuen Verlaufseintrag) */
   function schreibeAdresse() {
-    history.replaceState(null, '', adresse(zustand.ansicht, zustand.ziel));
+    // Vollständige Adresse statt nur „#…“: In einer eingebetteten Vorschau (about:srcdoc) würde eine relative Angabe
+    // gegen die Adresse der einbettenden Seite aufgelöst und vom Browser abgelehnt.
+    try {
+      history.replaceState(null, '', location.href.split('#')[0] + adresse(zustand.ansicht, zustand.ziel));
+    } catch (_) { /* Adresse nicht änderbar: Die Ansicht folgt trotzdem dem Zustand */ }
     for (const a of document.querySelectorAll('[data-ansicht]')) a.setAttribute('href', adresse(a.dataset.ansicht));
   }
 
@@ -496,7 +502,7 @@
       const st = D.stoffe[id];
       return el('figure', null, strukturBild(id, ort, `Strukturformel ${st.name}`), mitNamen ? el('figcaption', null, st.name) : null);
     };
-    return el('div', { class: 'reaktion' }, fig(s.diol), pfeil(false), fig(s.lacton), el('span', { class: 'h2' }, '+ 2 H', el('sub', null, '2')));
+    return el('div', { class: `reaktion${mitNamen ? '' : ' ohne-namen'}` }, fig(s.diol), pfeil(false), fig(s.lacton), el('span', { class: 'h2' }, '+ 2 H', el('sub', null, '2')));
   }
 
   function baueSchema() {
@@ -533,6 +539,24 @@
     return e.puffer.grenze === 'unter' ? 'mehr als −30 kJ/mol nötig' : 'über +30 kJ/mol';
   }
   const PUFFER_INFO = 'Um so viel dürfte Δ_{r}H je mol\u00a0H₂ höher liegen, bis der Wärmebedarf dem der Referenz entspricht (negativ: so viel müsste Δ_{r}H sinken). Zeigt, wie robust ein Vorteil gegenüber der Unsicherheit der Reaktionsenthalpie ist.';
+
+  /** schmaler gestapelter Balken der drei Anteile; die Breite ist der Wärmebedarf bezogen auf skala */
+  function segmentBalken(b, skala, titel) {
+    return el('div', { class: 'segmentbalken', style: `width:${(b.q.gesamt / skala) * 100}%`, role: 'img', 'aria-label': `${titel}: ${zahl(b.q.gesamt, 1)}\u00a0kJ je mol\u00a0H₂` },
+      KOMPONENTEN.map((k) => ({ k, v: k.wert(b) })).filter((t) => t.v > 0.05).map((t) => el('i', { style: `--c:${t.k.farbe};flex:${t.v} 1 0` })));
+  }
+  /** Zeilen einer Kennwertliste: die drei Anteile des Wärmebedarfs und ihre Summe */
+  function waermeZeilen(e) {
+    const dl = [];
+    for (const k of KOMPONENTEN) {
+      dl.push(el('dt', null, el('i', { class: 'rechteck', style: `--c:${k.farbe}`, 'aria-hidden': 'true' }), k.name),
+        el('dd', null, el('strong', null, zahl(k.wert(e.b), 1)), '\u00a0kJ/mol\u00a0H₂'));
+    }
+    dl.push(el('dt', { class: 'summe' }, 'Gesamt',
+      e.sys.id !== REF.id && e.relRef != null ? el('span', { class: 'neben' }, ` (${zahl(e.relRef * 100, 1, true)}\u00a0% zur Referenz)`) : null),
+    el('dd', { class: 'summe' }, el('strong', null, zahl(e.b.q.gesamt, 1)), '\u00a0kJ/mol\u00a0H₂'));
+    return dl;
+  }
 
   // ===========================================================================
   // 7  Übersicht
@@ -837,37 +861,42 @@
         vis.map((s) => el('td', { class: 'n' }, g.fmt(werte.get(s.id).get(X)))))))));
   }
 
-  /** Kurzprofil des ausgewählten Systems */
+  /** Kurzprofil des ausgewählten Systems: Reaktion, Wärmebedarf mit Anteilen, Betriebspunkt, Kennzahlen */
   function profil(gew) {
     const ziel = document.getElementById('profil');
     const e = R.erg.get(gew);
     const s = e.sys;
     const auswahl = el('select', { 'aria-label': 'System auswählen', 'data-fokus': 'profil-system', onchange: (ev) => waehle(ev.target.value) },
       sichtbar().map((x) => el('option', { value: x.id, selected: x.id === gew }, `${sysName(x)}: ${x.kurz}`)));
-    const kenn = [];
-    const zeile = (dt, ...dd) => kenn.push(el('dt', null, dt), el('dd', null, ...dd));
+    const zeile = (liste, dt, ...dd) => liste.push(el('dt', null, dt), el('dd', null, ...dd));
+    const block = (titel, ...inhalt) => [el('h3', { class: 'kenn-titel' }, titel), ...inhalt];
+    const teile = [];
     if (e.b.ok) {
-      zeile('Wärmebedarf', el('strong', null, zahl(e.b.q.gesamt, 1)), '\u00a0kJ/mol\u00a0H₂',
-        s.id !== REF.id && e.relRef != null ? el('span', { class: 'neben' }, ` (${zahl(e.relRef * 100, 1, true)}\u00a0%)`) : null);
-      zeile('Anteil am Heizwert', el('strong', null, zahl(e.b.anteilHeizwert * 100, 1)), '\u00a0%');
-      zeile('Spezifisch', el('strong', null, zahl(e.b.kWhJeKg, 2)), '\u00a0kWh/kg\u00a0H₂');
-      if (zustand.modus === 'umsatz') zeile('Reaktortemperatur', el('strong', null, zahl(C(e.b.T), 0)), '\u00a0°C');
-      else zeile('Gleichgewichtsumsatz', el('strong', null, zahl(e.b.X * 100, 1)), '\u00a0%');
-      zeile('Dampf im H₂-Strom', el('strong', null, zahl(e.b.kgDampfJeKgH2, 2)), '\u00a0kg/kg\u00a0H₂');
-      zeile('Diol-Zulauf', el('strong', null, zahl(e.b.detail.nDiolJeH2, 3)), '\u00a0mol je mol\u00a0H₂');
-      zeile(mathe('Mittlere c_{p}(l) des Diols'), el('strong', null, zahl(e.b.detail.cpDiolMittel, 0)), '\u00a0J/(mol·K)');
+      const betrieb = [];
+      if (zustand.modus === 'umsatz') zeile(betrieb, 'Reaktortemperatur', el('strong', null, zahl(C(e.b.T), 0)), '\u00a0°C');
+      else zeile(betrieb, 'Gleichgewichtsumsatz', el('strong', null, zahl(e.b.X * 100, 1)), '\u00a0%');
+      zeile(betrieb, 'Anteil am Heizwert', el('strong', null, zahl(e.b.anteilHeizwert * 100, 1)), '\u00a0%');
+      zeile(betrieb, 'Spezifisch', el('strong', null, zahl(e.b.kWhJeKg, 2)), '\u00a0kWh/kg\u00a0H₂');
+      zeile(betrieb, 'Dampf im H₂-Strom', el('strong', null, zahl(e.b.kgDampfJeKgH2, 2)), '\u00a0kg/kg\u00a0H₂');
+      zeile(betrieb, 'Diol-Zulauf', el('strong', null, zahl(e.b.detail.nDiolJeH2, 3)), '\u00a0mol je mol\u00a0H₂');
+      zeile(betrieb, mathe('Mittlere c_{p}(l) des Diols'), el('strong', null, zahl(e.b.detail.cpDiolMittel, 0)), '\u00a0J/(mol·K)');
+      teile.push(
+        block('Wärmebedarf', segmentBalken(e.b, e.b.q.gesamt, sysName(s)), el('dl', { class: 'kennwerte', id: 'profil-waerme' }, waermeZeilen(e))),
+        block('Betriebspunkt', el('dl', { class: 'kennwerte' }, betrieb)));
     } else {
-      zeile('Betrieb', 'siedet unter diesen Bedingungen');
+      teile.push(block('Betriebspunkt', el('dl', { class: 'kennwerte' }, el('dt', null, 'Betrieb'), el('dd', null, 'siedet unter diesen Bedingungen'))));
     }
-    zeile(mathe('Reaktionsenthalpie Δ_{r}H° (298\u00a0K)'), el('strong', null, zahl(w(s.dRH_proH2), 1)), '\u00a0kJ/mol\u00a0H₂');
-    if (e.b.ok) zeile(mathe(`Δ_{r}H bei ${zahl(C(e.b.T), 0)}\u00a0°C`), el('strong', null, zahl(e.b.q.reaktion, 1)), '\u00a0kJ/mol\u00a0H₂');
-    zeile(mathe('Gleichgewichtstemperatur T_{eq}'), el('strong', null, zahl(C(e.Teq), 0)), '\u00a0°C', el('span', { class: 'neben' }, ` (${zahl(e.Teq, 0)}\u00a0K)`));
-    zeile('H₂-Kapazität', el('strong', null, zahl(e.kap, 2)), '\u00a0Gew.-%');
-    if (s.id !== REF.id) zeile([mathe('Δ_{r}H-Puffer'), infoKnopf(PUFFER_INFO)], pufferInhalt(e));
+    const kenn = [];
+    zeile(kenn, mathe('Reaktionsenthalpie Δ_{r}H° (298\u00a0K)'), el('strong', null, zahl(w(s.dRH_proH2), 1)), '\u00a0kJ/mol\u00a0H₂');
+    if (e.b.ok) zeile(kenn, mathe(`Δ_{r}H bei ${zahl(C(e.b.T), 0)}\u00a0°C`), el('strong', null, zahl(e.b.q.reaktion, 1)), '\u00a0kJ/mol\u00a0H₂');
+    zeile(kenn, mathe('Gleichgewichtstemperatur T_{eq}'), el('strong', null, zahl(C(e.Teq), 0)), '\u00a0°C', el('span', { class: 'neben' }, ` (${zahl(e.Teq, 0)}\u00a0K)`));
+    zeile(kenn, 'H₂-Kapazität', el('strong', null, zahl(e.kap, 2)), '\u00a0Gew.-%');
+    if (s.id !== REF.id) zeile(kenn, [mathe('Δ_{r}H-Puffer'), infoKnopf(PUFFER_INFO)], pufferInhalt(e));
+    teile.push(block('Reaktion und Speicher', el('dl', { class: 'kennwerte' }, kenn)));
     ziel.replaceChildren(
       el('div', { class: 'tafel-kopf' }, el('h2', { id: 't-profil' }, 'Ausgewähltes System'), auswahl),
       reaktionsZeile(s, 'profil'),
-      el('dl', { class: 'kennwerte' }, kenn),
+      ...teile.flat(),
       el('p', { class: 'mehr-zeile' },
         el('a', { class: 'mehr', href: adresse('kandidaten', s.id), 'data-nav': `kandidaten/${s.id}` }, 'Datenblatt öffnen'),
         el('a', { class: 'mehr', href: adresse('methodik', 'rechenbeispiel', s.id), 'data-nav': 'methodik/rechenbeispiel', 'data-sys': s.id }, 'Rechenweg mit Zahlen')));
@@ -979,6 +1008,7 @@
   // ===========================================================================
   const kRefs = new Map(); // System-ID → Elemente, die sich mit den Parametern ändern
   let kandidatenGebaut = false;
+  const kKopf = { name: null, einheit: null }; // Spaltenkopf „Reaktortemperatur“ bzw. „Umsatz“
 
   function baueKandidaten() {
     const wurzel = document.getElementById('kandidaten-liste');
@@ -994,10 +1024,26 @@
         text: 'Das unsubstituierte Stammsystem R1 (1,5-Pentandiol/δ-Valerolacton, 6-Ring) und die übrigen Systeme aus Siewert et al.',
         filter: (s) => s.gruppe === 'vergleich' || s.gruppe === 'weitere' }
     ];
-    for (const g of gruppen) {
-      const liste = el('div', { class: 'k-liste' }, SYSTEME.filter(g.filter).map(kandidatZeile));
-      wurzel.append(el('section', { class: 'k-gruppe', 'data-gruppe': g.id, 'aria-label': g.titel }, el('h3', null, g.titel), el('p', null, mathe(g.text)), liste));
-    }
+    // Legende der kleinen Balken in der Spalte „Wärmebedarf“
+    document.getElementById('k-legende').replaceChildren(el('div', { class: 'legende' },
+      el('span', null, 'Balken zum Wärmebedarf:'),
+      KOMPONENTEN.map((k) => el('span', null, el('i', { class: 'rechteck', style: `--c:${k.farbe}` }), k.name))));
+    // Kopfzeile der Zahlenspalten (nur bei breiten Fenstern sichtbar; in schmalen stehen die Bezeichnungen in jeder Zeile)
+    kKopf.name = el('b');
+    kKopf.einheit = el('span');
+    wurzel.append(el('div', { class: 'k-kopf', 'aria-hidden': 'true' },
+      el('span', null, 'System'), el('span', null, 'Reaktion'),
+      el('span', { class: 'k-kopf-zahlen' },
+        el('span', null, el('b', null, mathe('Δ_{r}H°(l)')), 'kJ/mol\u00a0H₂'),
+        el('span', null, el('b', null, mathe('T_{eq}')), '°C'),
+        el('span', null, kKopf.name, kKopf.einheit),
+        el('span', { class: 'k-q-kopf' }, el('b', null, 'Wärmebedarf'), 'kJ/mol\u00a0H₂'),
+        el('span', null, el('b', null, 'H₂-Kapazität'), 'Gew.-%')),
+      el('span')));
+    // eine Tafel; die drei Gruppen stehen darin als Abschnitte mit eigener Überschrift
+    wurzel.append(el('div', { class: 'k-liste' }, gruppen.map((g) => el('section', { class: 'k-gruppe', 'data-gruppe': g.id, 'aria-label': g.titel },
+      el('div', { class: 'k-gruppe-kopf' }, el('h3', null, g.titel), el('p', null, mathe(g.text))),
+      SYSTEME.filter(g.filter).map(kandidatZeile)))));
     const weitere = SYSTEME.filter((s) => s.gruppe === 'weitere').map((s) => s.nr);
     wurzel.append(el('p', { class: 'ausgeblendet', id: 'k-ausgeblendet' },
       `Ausgeblendet: ${aufzaehlung(weitere)} mit einer Reaktionsenthalpie über der Referenz. `,
@@ -1006,21 +1052,24 @@
 
   function kandidatZeile(s) {
     const Dd = D.stoffe[s.diol];
-    const zQ = el('strong');
-    const zT = el('span');
-    const zTlabel = el('dt');
+    const Ld = D.stoffe[s.lacton];
+    const einheit = (text) => el('span', { class: 'k-einheit' }, text);
+    const zelle = (dt, dd) => el('div', { class: 'k-z' }, dt, dd);
+    const ref = { det: null, zQ: el('strong'), zQE: einheit('\u00a0kJ/mol\u00a0H₂'), zSpur: el('span', { class: 'k-spur' }), zT: el('span'), zTE: einheit(''), zTlabel: el('dt'), energie: null };
     const det = el('details', { class: 'k-system', id: `sys-${s.id}` });
+    ref.det = det;
     det.append(el('summary', null,
-      el('div', { class: 'k-id' }, el('strong', null, s.id === REF.id ? 'Ref.' : s.nr), rChip(s.R, true)),
-      reaktionsZeile(s, 'kandidat'),
+      el('div', { class: 'k-id' },
+        el('div', { class: 'k-id-kopf' }, el('strong', null, s.id === REF.id ? 'Ref.' : s.nr), rChip(s.R, true)),
+        el('div', { class: 'k-stoffe' }, el('span', null, Dd.name), el('span', null, Ld.name))),
+      reaktionsZeile(s, 'kandidat', false),
       el('dl', { class: 'k-zahlen' },
-        el('dt', null, mathe('Δ_{r}H°(l)')), el('dd', null, `${zahl(w(s.dRH_proH2), 1)}\u00a0kJ/mol\u00a0H₂`),
-        el('dt', null, mathe('T_{eq}')), el('dd', null, `${zahl(C(E.gleichgewichtstemperatur(s)), 0)}\u00a0°C`),
-        zTlabel, el('dd', null, zT),
-        el('dt', null, 'Wärmebedarf'), el('dd', null, zQ, '\u00a0kJ/mol\u00a0H₂'),
-        el('dt', null, 'H₂-Kapazität'), el('dd', null, `${zahl(E.h2Kapazitaet(Dd, K.atommassen), 2)}\u00a0Gew.-%`)),
+        zelle(el('dt', null, mathe('Δ_{r}H°(l)')), el('dd', null, zahl(w(s.dRH_proH2), 1), einheit('\u00a0kJ/mol\u00a0H₂'))),
+        zelle(el('dt', null, mathe('T_{eq}')), el('dd', null, zahl(C(E.gleichgewichtstemperatur(s)), 0), einheit('\u00a0°C'))),
+        zelle(ref.zTlabel, el('dd', null, ref.zT, ref.zTE)),
+        zelle(el('dt', null, 'Wärmebedarf'), el('dd', { class: 'k-q' }, el('span', null, ref.zQ, ref.zQE), ref.zSpur)),
+        zelle(el('dt', null, 'H₂-Kapazität'), el('dd', null, zahl(E.h2Kapazitaet(Dd, K.atommassen), 2), einheit('\u00a0Gew.-%')))),
       el('i', { class: 'chevron', 'aria-hidden': 'true' })));
-    const ref = { det, zQ, zT, zTlabel, energie: null };
     det.addEventListener('toggle', () => {
       if (det.open) {
         if (!ref.energie) {
@@ -1036,20 +1085,31 @@
         schreibeAdresse();
       }
     });
+    mitTip(ref.zSpur.parentElement, () => tipSystem(R.erg.get(s.id)));
     kRefs.set(s.id, ref);
     return det;
   }
 
-  function aktualisiereKandidat(id, ref) {
+  /** größter Wärmebedarf der sichtbaren Systeme: gemeinsamer Maßstab der kleinen Balken in der Liste */
+  function kandidatenMassstab() {
+    const qs = sichtbar().map((s) => R.erg.get(s.id)).filter((e) => e.b.ok).map((e) => e.b.q.gesamt);
+    return qs.length ? Math.max(...qs) : 1;
+  }
+
+  function aktualisiereKandidat(id, ref, qMax = kandidatenMassstab()) {
     const e = R.erg.get(id);
     if (zustand.modus === 'umsatz') {
       ref.zTlabel.textContent = 'Reaktortemperatur';
-      ref.zT.textContent = e.b.ok ? `${zahl(C(e.b.T), 0)}\u00a0°C` : '–';
+      ref.zT.textContent = e.b.ok ? zahl(C(e.b.T), 0) : '–';
+      ref.zTE.textContent = e.b.ok ? '\u00a0°C' : '';
     } else {
       ref.zTlabel.textContent = 'Umsatz';
-      ref.zT.textContent = e.b.ok ? `${zahl(e.b.X * 100, 1)}\u00a0%` : 'siedet';
+      ref.zT.textContent = e.b.ok ? zahl(e.b.X * 100, 1) : 'siedet';
+      ref.zTE.textContent = e.b.ok ? '\u00a0%' : '';
     }
     ref.zQ.textContent = e.b.ok ? zahl(e.b.q.gesamt, 1) : '–';
+    ref.zQE.hidden = !e.b.ok;
+    ref.zSpur.replaceChildren(...(e.b.ok ? [segmentBalken(e.b, Math.max(qMax, e.b.q.gesamt), sysName(e.sys))] : []));
     if (ref.energie) ref.energie.replaceChildren(energieBlock(e));
   }
 
@@ -1114,18 +1174,10 @@
     if (!e.b.ok) return el('p', { class: 'neben' }, e.b.text);
     const b = e.b;
     const ref = R.ref;
-    const skala = Math.max(b.q.gesamt, ref.b.ok ? ref.b.q.gesamt : 0);
-    const balkenZeile = (bb, titel) => el('div', { style: 'display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;align-items:center;font-size:13px' },
-      el('span', { class: 'neben' }, titel),
-      el('div', { class: 'segmentbalken', style: `width:${(bb.q.gesamt / skala) * 100}%`, role: 'img', 'aria-label': `${titel}: ${zahl(bb.q.gesamt, 1)}\u00a0kJ je mol\u00a0H₂` },
-        KOMPONENTEN.map((k) => ({ k, v: k.wert(bb) })).filter((t) => t.v > 0.05).map((t) => el('i', { style: `--c:${t.k.farbe};flex:${t.v} 1 0` }))));
-    const dl = [];
-    for (const k of KOMPONENTEN) {
-      dl.push(el('dt', null, el('i', { class: 'tt-key', style: `--c:${k.farbe};display:inline-block;vertical-align:middle;margin-right:6px` }), k.name),
-        el('dd', null, el('strong', null, zahl(k.wert(b), 1)), '\u00a0kJ/mol\u00a0H₂'));
-    }
-    dl.push(el('dt', null, 'Gesamt'), el('dd', null, el('strong', null, zahl(b.q.gesamt, 1)), '\u00a0kJ/mol\u00a0H₂',
-      e.sys.id !== REF.id && e.relRef != null ? el('span', { class: 'neben' }, ` (${zahl(e.relRef * 100, 1, true)}\u00a0%)`) : null));
+    const mitRef = ref.b.ok && e.sys.id !== REF.id;
+    const skala = Math.max(b.q.gesamt, mitRef ? ref.b.q.gesamt : 0);
+    const balkenZeile = (bb, titel) => el('div', { class: 'balkenzeile' }, el('span', null, titel), segmentBalken(bb, skala, titel));
+    const dl = waermeZeilen(e);
     dl.push(zustand.modus === 'umsatz'
       ? [el('dt', null, 'Reaktortemperatur'), el('dd', null, el('strong', null, zahl(C(b.T), 0)), '\u00a0°C')]
       : [el('dt', null, 'Gleichgewichtsumsatz'), el('dd', null, el('strong', null, zahl(b.X * 100, 1)), '\u00a0%')]);
@@ -1144,31 +1196,30 @@
       el('dt', null, mathe('p^{s} Lacton / Diol')), el('dd', null, el('strong', null, `${kPaText(b.pL)} / ${kPaText(b.pD)}`), '\u00a0kPa')
     ];
     return el('div', null,
-      el('p', { class: 'neben', style: 'font-size:13px;margin:0 0 6px' }, bedingungenText()),
-      balkenZeile(b, sysName(e.sys)),
-      ref.b.ok && e.sys.id !== REF.id ? balkenZeile(ref.b, 'Referenz') : null,
-      el('dl', { class: 'kennwerte', style: 'margin-top:10px' }, dl),
-      el('h4', { style: 'margin-top:16px' }, `Stoffwerte bei Reaktortemperatur (${tr})`),
+      el('p', { class: 'k-bedingungen' }, bedingungenText()),
+      el('div', { class: 'balkenpaar' }, balkenZeile(b, sysName(e.sys)), mitRef ? balkenZeile(ref.b, 'Referenz') : null),
+      el('dl', { class: 'kennwerte' }, dl),
+      el('h4', null, `Stoffwerte bei Reaktortemperatur (${tr})`),
       el('dl', { class: 'kennwerte' }, dlT),
       el('p', { class: 'mehr-zeile' },
         el('a', { class: 'mehr', href: adresse('methodik', 'rechenbeispiel', e.sys.id), 'data-nav': 'methodik/rechenbeispiel', 'data-sys': e.sys.id }, 'Rechenweg mit Zahlen')),
-      b.warnungen.length ? el('ul', { class: 'k-bemerkungen neben', style: 'margin-top:8px' }, b.warnungen.map((t) => el('li', null, t))) : null);
+      b.warnungen.length ? el('ul', { class: 'k-bemerkungen neben' }, b.warnungen.map((t) => el('li', null, t))) : null);
   }
 
+  /** Datenblatt eines Systems: Stoffe und Reaktion | Wärmebedarf | Stoffdaten, darunter die Bemerkungen */
   function datenblatt(s, ref) {
     ref.energie = el('div');
-    const links = el('div', null,
+    const stoffe = el('div', null,
       el('h4', null, 'Stoffe'),
       stoffSteckbrief(D.stoffe[s.diol], 'Diol'),
       stoffSteckbrief(D.stoffe[s.lacton], 'Lacton'),
       el('h4', null, 'Reaktion'),
-      reaktionsTabelle(s),
-      el('h4', { style: 'margin-top:16px' }, 'Wärmebedarf bei den eingestellten Bedingungen'),
-      ref.energie);
-    const rechts = el('div', null, el('h4', null, 'Stoffdaten der Reaktionspartner'), stoffVergleichstabelle(D.stoffe[s.diol], D.stoffe[s.lacton]));
+      reaktionsTabelle(s));
+    const waerme = el('div', null, el('h4', null, 'Wärmebedarf bei den eingestellten Bedingungen'), ref.energie);
+    const daten = el('div', null, el('h4', null, 'Stoffdaten der Reaktionspartner'), stoffVergleichstabelle(D.stoffe[s.diol], D.stoffe[s.lacton]));
     const bem = el('div', { class: 'k-voll' }, el('h4', null, 'Bemerkungen'),
       el('ul', { class: 'k-bemerkungen' }, s.bemerkungen.map((b) => el('li', null, mathe(b)))));
-    return el('div', { class: 'k-blatt' }, links, rechts, bem);
+    return el('div', { class: 'k-blatt' }, stoffe, waerme, daten, bem);
   }
 
   function zeichneKandidaten() {
@@ -1179,7 +1230,11 @@
     const alle = zustand.auswahl === 'alle';
     for (const s of D.systeme) if (s.gruppe === 'weitere') kRefs.get(s.id).det.hidden = !alle;
     document.getElementById('k-ausgeblendet').hidden = alle;
-    for (const [id, ref] of kRefs) aktualisiereKandidat(id, ref);
+    const umsatz = zustand.modus === 'umsatz';
+    kKopf.name.replaceChildren(umsatz ? mathe('T_{R}') : 'X');
+    kKopf.einheit.textContent = umsatz ? '°C' : '%';
+    const qMax = kandidatenMassstab();
+    for (const [id, ref] of kRefs) aktualisiereKandidat(id, ref, qMax);
   }
 
   // ===========================================================================
@@ -1452,8 +1507,7 @@
       const a = punkte.filter((p) => p.sa === sa).map((p) => p.abw);
       const Ts2 = sa.m.punkte.map((p) => p[0]);
       return el('tr', null,
-        el('th', { scope: 'row', class: 'links' }, `[${quellenNr(sa.m.q[0])}] ${sa.quelle.kurz}`),
-        el('td', { class: 'links' }, sa.m.methode),
+        el('th', { scope: 'row', class: 'links' }, `[${quellenNr(sa.m.q[0])}] ${sa.quelle.kurz}`, el('span', { class: 'einheit beschreibung' }, sa.m.methode)),
         el('td', { class: 'n' }, String(a.length)),
         el('td', { class: 'n' }, `${zahl(Math.min(...Ts2), 1)} … ${zahl(Math.max(...Ts2), 1)}`),
         el('td', { class: 'n' }, zahl(a.reduce((x, y) => x + y, 0) / a.length, 1, true)),
@@ -1462,13 +1516,12 @@
     cfg.tabelle.replaceChildren(
       el('caption', { class: 'visuell-versteckt' }, `Abweichung des Modells für ${cfg.groesse} von ${st.name}`),
       el('thead', null, el('tr', null,
-        el('th', { scope: 'col', class: 'links' }, 'Quelle'),
-        el('th', { scope: 'col', class: 'links' }, 'Methode'),
+        el('th', { scope: 'col', class: 'links' }, 'Quelle', el('span', { class: 'einheit' }, 'Methode')),
         el('th', { scope: 'col' }, 'Werte'),
-        el('th', { scope: 'col' }, 'Temperaturbereich', el('span', { class: 'einheit' }, 'K')),
+        el('th', { scope: 'col' }, 'Temperatur\u00adbereich', el('span', { class: 'einheit' }, 'K')),
         el('th', { scope: 'col' }, 'Mittlere Abweichung', el('span', { class: 'einheit' }, '%')),
         el('th', { scope: 'col' }, 'Spanne', el('span', { class: 'einheit' }, '%')))),
-      el('tbody', null, zeilen, el('tr', null, el('th', { scope: 'row', class: 'links' }, cfg.fuss[0]), el('td', { class: 'links', colspan: 5 }, cfg.fuss[1]))));
+      el('tbody', null, zeilen, el('tr', null, el('th', { scope: 'row', class: 'links' }, cfg.fuss[0]), el('td', { class: 'links', colspan: 4 }, cfg.fuss[1]))));
   }
 
   function dampfDiagramm() {
@@ -1511,9 +1564,19 @@
       baueStoffdaten();
       stoffdatenGebaut = true;
     }
-    stoffTabelleT();
-    dampfDiagramm();
-    cpDiagramm();
+    const teil = zustand.stoffTeil;
+    for (const t of STOFF_TEILE) document.getElementById(`stoff-${t}`).hidden = t !== teil;
+    for (const a of document.querySelectorAll('#stoff-reiter a')) {
+      if (a.dataset.teil === teil) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+      a.setAttribute('href', adresse('stoffdaten', a.dataset.teil));
+    }
+    // Diagramme messen ihre Breite am sichtbaren Element und werden deshalb erst hier gezeichnet
+    if (teil === 'temperatur') stoffTabelleT();
+    if (teil === 'modell') {
+      cpDiagramm();
+      dampfDiagramm();
+    }
   }
 
   // ===========================================================================
@@ -1523,9 +1586,9 @@
   let quellenGebaut = false;
 
   function baueMethodik() {
-    document.getElementById('arten-legende-methodik').replaceChildren(el('ul', { style: 'margin:0;padding-left:0;list-style:none;display:grid;gap:4px' },
+    document.getElementById('arten-legende-methodik').replaceChildren(el('ul', null,
       ['mess', 'ausw', 'schaetz', 'rechnung'].map((a) => el('li', null,
-        el('i', { class: `art ${a}`, 'aria-hidden': 'true', style: 'margin-right:8px' }), el('strong', null, ART[a]), `: ${ART_TEXT[a]}`))));
+        el('i', { class: `art ${a}`, 'aria-hidden': 'true' }), el('strong', null, ART[a]), `: ${ART_TEXT[a]}`))));
     const refH = zahl(w(REF.dRH_proH2), 1);
     const sl = SYSTEME.filter((s) => s.gruppe === 'shortlist').map((s) => `${s.nr} (${zahl(w(s.dRH_proH2), 1)})`);
     const weitere = SYSTEME.filter((s) => s.gruppe === 'weitere').map((s) => `${s.nr} (${zahl(w(s.dRH_proH2), 1)})`);
@@ -1575,6 +1638,106 @@
         `Je mol Diol sind das ${zahl(b.detail.hDiol / 1000, 1)} gegenüber ${zahl(a.detail.hDiol / 1000, 1)}\u00a0kJ. R1 erreicht bei dieser Temperatur aber nur ${zahl(a.X * 100, 0)}\u00a0% Umsatz, R4 ${zahl(b.X * 100, 1)}\u00a0%. ` +
         `Je mol H₂ müssen deshalb bei R1 ${zahl(a.detail.nDiolJeH2, 2)}\u00a0mol Diol aufgeheizt werden, bei R4 nur ${zahl(b.detail.nDiolJeH2, 2)}\u00a0mol: q_{A} = ${zahl(a.q.vorheizen, 1)}\u00a0kJ für R1 und ${zahl(b.q.vorheizen, 1)}\u00a0kJ für R4. ` +
         'Bei gleichem Umsatz braucht das größere Molekül dagegen stets mehr Aufheizwärme.'));
+    }
+  }
+
+  // ----- Bilanzskizze: Stoffströme und die drei Wärmeanteile, mit den Zahlen des ausgewählten Systems -----
+  /** SVG-Text; _{…} wird tiefgestellt */
+  function svText(attrs, text) {
+    const t = sv('text', attrs);
+    const re = /_\{([^}]*)\}/g;
+    let i = 0;
+    let tief = false;
+    let m;
+    const normal = (stueck) => {
+      t.append(sv('tspan', tief ? { dy: -3 } : null, stueck));
+      tief = false;
+    };
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > i) normal(text.slice(i, m.index));
+      t.append(sv('tspan', { dy: tief ? 0 : 3, 'font-size': '0.74em' }, m[1]));
+      tief = true;
+      i = re.lastIndex;
+    }
+    if (i < text.length) normal(text.slice(i));
+    return t;
+  }
+
+  function zeichneBilanz() {
+    const e = R.erg.get(gewaehltId());
+    const s = e.sys;
+    const b = e.b;
+    const ok = b.ok;
+    const W = 664;
+    const H = 314;
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img',
+      'aria-label': 'Bilanzraum: Das flüssige Diol wird im Vorwärmer auf Reaktortemperatur gebracht und im Reaktor zu Lacton und Wasserstoff umgesetzt. ' +
+        'Der Wasserstoff verlässt den Reaktor gesättigt mit Diol- und Lactondampf. Wärme wird für das Aufheizen, die Reaktion und die Verdampfung zugeführt.' });
+    const spitze = (x, y) => sv('path', { class: 'bz-spitze', d: `M${x},${y}l-10,-5v10z` });
+    const text = (x, y, inhalt, klasse = '', anker = 'start') => svText({ class: `bz-text ${klasse}`.trim(), x, y, 'text-anchor': anker }, inhalt);
+
+    // Bilanzraum und Apparate
+    svg.append(
+      sv('rect', { class: 'bz-raum', x: 104, y: 62, width: 372, height: 150, rx: 8 }),
+      text(114, 80, 'Bilanzraum', 'klein'),
+      sv('rect', { class: 'bz-kasten', x: 124, y: 110, width: 106, height: 58, rx: 5 }),
+      text(177, 144, 'Vorwärmer', 'fett', 'middle'),
+      sv('rect', { class: 'bz-kasten', x: 298, y: 88, width: 152, height: 102, rx: 5 }),
+      text(374, 122, 'Reaktor', 'fett', 'middle'),
+      text(374, 144, ok ? `T_{R} = ${zahl(C(b.T), 0)}\u00a0°C` : 'T_{R}', '', 'middle'),
+      text(374, 166, `p = ${zahlKurz(zustand.p_bar)}\u00a0bar`, '', 'middle'));
+    // Stoffströme
+    svg.append(
+      sv('path', { class: 'bz-strom', d: 'M12,139H116' }), spitze(124, 139),
+      text(12, 128, 'Diol (l)', 'fett'),
+      text(12, 158, `T_{Z} = ${zahl(zustand.T0_C, 0)}\u00a0°C`),
+      sv('path', { class: 'bz-strom', d: 'M230,139H290' }), spitze(298, 139),
+      sv('path', { class: 'bz-strom', d: 'M374,88V34H486' }), spitze(494, 34),
+      text(503, 30, 'H₂ (g)', 'fett'),
+      text(503, 48, 'gesättigt mit Diol- und', 'klein'),
+      text(503, 64, 'Lactondampf', 'klein'),
+      sv('path', { class: 'bz-strom', d: 'M450,139H486' }), spitze(494, 139),
+      text(503, 135, 'Lacton (l)', 'fett'),
+      text(503, 153, 'mit Rest-Diol (l),', 'klein'),
+      text(503, 169, ok ? `Umsatz X = ${zustand.modus === 'umsatz' ? zahlKurz(b.X * 100) : zahl(b.X * 100, 1)}\u00a0%` : 'Umsatz X', 'klein'));
+    // Wärmeströme: Farben wie im Balkendiagramm; die Beschriftung bleibt in Textfarbe
+    const waerme = (x, yZiel, k, symbol, wert, name, zusatz) => {
+      svg.append(
+        sv('path', { class: 'bz-waerme', style: `--c:${k.farbe}`, d: `M${x},254V${yZiel + 12}` }),
+        sv('path', { class: 'bz-waerme-spitze', style: `--c:${k.farbe}`, d: `M${x},${yZiel + 2}l-8,12h16z` }),
+        text(x, 274, ok ? `${symbol} = ${zahl(wert, 1)}\u00a0kJ` : symbol, 'gross', 'middle'),
+        text(x, 292, name, 'klein', 'middle'));
+      if (zusatz) svg.append(text(x, 308, zusatz, 'klein', 'middle'));
+    };
+    waerme(177, 168, KOMPONENTEN[1], 'q_{A}', ok ? KOMPONENTEN[1].wert(b) : 0, 'Aufheizen des Zulaufs',
+      zustand.eta > 0 ? `nach ${zahl(zustand.eta * 100, 0)}\u00a0% Wärmerückgewinnung` : null);
+    waerme(326, 190, KOMPONENTEN[0], 'q_{R}', ok ? b.q.reaktion : 0, 'Reaktion');
+    waerme(424, 190, KOMPONENTEN[2], 'q_{V}', ok ? b.q.verdampfung : 0, 'Verdampfung');
+    document.getElementById('bilanz-skizze').replaceChildren(svg);
+
+    const fuss = document.getElementById('bilanz-text');
+    if (ok) {
+      const qA = KOMPONENTEN[1].wert(b);
+      fuss.replaceChildren(mathe(
+        `Bilanzraum der Rechnung, bezogen auf 1\u00a0mol freigesetzten Wasserstoff, mit den Werten für ${sysVoll(s)} bei den eingestellten Bedingungen: ` +
+        `q = q_{R} + q_{A} + q_{V} = ${zahl(b.q.reaktion, 1)} + ${zahl(qA, 1)} + ${zahl(b.q.verdampfung, 1)} = ${zahl(b.q.gesamt, 1)}\u00a0kJ je mol\u00a0H₂. ` +
+        'Die Farben der Wärmeströme entsprechen dem Balkendiagramm der Übersicht.'));
+    } else {
+      fuss.replaceChildren(`Bilanzraum der Rechnung. ${sysVoll(s)}: ${b.text}`);
+    }
+  }
+
+  // ----- Inhaltsverzeichnis der Methodik: Der gerade gelesene Abschnitt ist markiert -----
+  const M_ABSCHNITTE = [...document.querySelectorAll('.inhalt a')].map((a) => ({ a, ziel: document.getElementById(a.dataset.nav.split('/')[1]) })).filter((m) => m.ziel);
+  function markiereAbschnitt() {
+    if (zustand.ansicht !== 'methodik' || !M_ABSCHNITTE.length) return;
+    const grenze = leistenHoehe + 90;
+    let aktiv = M_ABSCHNITTE[0];
+    for (const m of M_ABSCHNITTE) if (m.ziel.getBoundingClientRect().top <= grenze) aktiv = m;
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) aktiv = M_ABSCHNITTE[M_ABSCHNITTE.length - 1];
+    for (const m of M_ABSCHNITTE) {
+      if (m === aktiv) m.a.setAttribute('aria-current', 'location');
+      else m.a.removeAttribute('aria-current');
     }
   }
 
@@ -1943,7 +2106,7 @@
         verw.kurz.length ? el('div', { class: 'q-verw' }, el('span', { class: 'neben' }, 'Werte im Dashboard: '), kurzListe) : null,
         verw.lang.length ? el('details', { class: 'q-details' }, el('summary', null, 'Einzeln anzeigen'),
           el('ul', null, verw.lang.map((v) => el('li', null, v)))) : null,
-        q.pdf ? el('div', { class: 'q-meta', style: 'margin-top:4px' }, `PDF im Projektordner: ${q.pdf}`) : null));
+        q.pdf ? el('div', { class: 'q-meta q-pdf' }, `PDF im Projektordner: ${q.pdf}`) : null));
   }
 
   function baueQuellen() {
@@ -1974,7 +2137,9 @@
           baueMethodik();
           methodikGebaut = true;
         }
+        zeichneBilanz();
         zeichneRechenbeispiel();
+        markiereAbschnitt();
         break;
       case 'quellen':
         if (!quellenGebaut) {
@@ -2010,8 +2175,24 @@
     Object.assign(zustand, teil);
     rechnungGueltig = false;
     if (!ohneAbgleich) syncParameter();
+    else kurzfassung();
     schreibeAdresse();
     planeZeichnen();
+  }
+
+  /** Kurzfassung der Parameter; in schmalen Fenstern steht sie anstelle der Eingabefelder */
+  function kurzfassung() {
+    document.getElementById('p-kurztext').textContent = `${bedingungenText()}; ${zustand.auswahl === 'alle' ? 'alle Systeme' : 'Shortlist'}`;
+  }
+
+  /** Höhe der mitlaufenden Parameterleiste als CSS-Variable: Sprungziele und mitlaufende Elemente richten sich danach */
+  let leistenHoehe = 0;
+  function messeLeiste() {
+    const l = document.getElementById('parameter');
+    const h = l.hidden || getComputedStyle(l).position !== 'sticky' ? 0 : Math.round(l.getBoundingClientRect().height);
+    if (h === leistenHoehe) return;
+    leistenHoehe = h;
+    document.documentElement.style.setProperty('--leiste', `${h}px`);
   }
 
   /** Eingabeelemente auf den Zustand setzen */
@@ -2031,6 +2212,7 @@
     setze('eta-zahl', runde(zustand.eta * 100, 0));
     document.getElementById('steuer-X').hidden = zustand.modus !== 'umsatz';
     document.getElementById('steuer-T').hidden = zustand.modus !== 'temperatur';
+    kurzfassung();
   }
 
   function zahlFeld(id, abbild, grenzen, regler) {
@@ -2112,6 +2294,14 @@
       ansage('Parameter zurückgesetzt');
     });
     document.getElementById('link-kopieren').addEventListener('click', linkKopieren);
+    // Aufklapper der Parameter in schmalen Fenstern
+    const leiste = document.getElementById('parameter');
+    const umschalter = document.getElementById('p-umschalter');
+    umschalter.addEventListener('click', () => {
+      umschalter.setAttribute('aria-expanded', String(leiste.classList.toggle('offen')));
+      messeLeiste();
+    });
+    if (window.ResizeObserver) new ResizeObserver(messeLeiste).observe(leiste);
     for (const b of document.querySelectorAll('#verlauf-groesse button')) {
       b.addEventListener('click', () => {
         zustand.groesse = b.dataset.groesse;
@@ -2132,6 +2322,11 @@
       const s = D.systeme.find((x) => x.id === zustand.ziel);
       if (s && s.gruppe === 'weitere') zustand.auswahl = 'alle';
     }
+    // Stoffdaten: Unterbereich aus der Adresse, sonst der zuletzt gezeigte
+    if (zustand.ansicht === 'stoffdaten') {
+      if (STOFF_TEILE.includes(zustand.ziel)) zustand.stoffTeil = zustand.ziel;
+      zustand.ziel = zustand.stoffTeil;
+    }
     rechnungGueltig = false;
     scrollZumZiel = Boolean(zustand.ziel);
     syncParameter();
@@ -2146,31 +2341,41 @@
       else a.removeAttribute('aria-current');
     }
     document.getElementById('parameter').hidden = !MIT_PARAMETERN.includes(zustand.ansicht);
+    messeLeiste();
     document.title = `${TITEL[zustand.ansicht]} – Diole als Wasserstoffspeicher`;
     tipVerbergen();
     zeichne();
-    if (scrollZumZiel && zustand.ziel) springeZuZiel();
-    else if (wechsel) window.scrollTo(0, 0);
+    const gesprungen = scrollZumZiel && zustand.ziel ? springeZuZiel() : false;
+    if (!gesprungen && wechsel) window.scrollTo(0, 0);
     scrollZumZiel = false;
+    markiereAbschnitt();
   }
 
+  /** zum Ziel der Adresse springen; liefert true, wenn es ein Sprungziel gab */
   function springeZuZiel() {
     if (zustand.ansicht === 'kandidaten') {
       const det = document.getElementById(`sys-${zustand.ziel}`);
-      if (!det) return;
+      if (!det) return false;
       det.open = true;
       det.scrollIntoView({ block: 'start' });
       det.querySelector('summary').focus({ preventScroll: true });
-    } else if (zustand.ansicht === 'methodik') {
+      return true;
+    }
+    if (zustand.ansicht === 'methodik') {
       const ziel = document.getElementById(zustand.ziel);
-      if (ziel && ziel.closest('#ansicht-methodik')) ziel.scrollIntoView({ block: 'start' });
-    } else if (zustand.ansicht === 'quellen') {
+      if (!ziel || !ziel.closest('#ansicht-methodik')) return false;
+      ziel.scrollIntoView({ block: 'start' });
+      return true;
+    }
+    if (zustand.ansicht === 'quellen') {
       const li = document.getElementById(`q-${zustand.ziel}`);
-      if (!li) return;
+      if (!li) return false;
       for (const x of document.querySelectorAll('.q-eintrag.ziel')) x.classList.remove('ziel');
       li.classList.add('ziel');
       li.scrollIntoView({ block: 'center' });
+      return true;
     }
+    return false;
   }
 
   function start() {
@@ -2178,28 +2383,41 @@
     document.getElementById('stand').textContent = new Date(j, mo - 1, t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
     baueSchema();
     initParameter();
-    // Links innerhalb der Inhalte tragen die aktuellen Parameter mit
+    // Reiter und Links innerhalb der Inhalte: Die Navigation läuft über location.hash und trägt die aktuellen
+    // Parameter mit. So funktioniert sie auch in einer eingebetteten Vorschau, in der der Browser „#…“-Links
+    // gegen die Adresse der einbettenden Seite auflösen würde.
     document.addEventListener('click', (ev) => {
-      const a = ev.target.closest('a[data-nav]');
-      if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+      const a = ev.target.closest('a[data-nav], a[data-ansicht]');
+      if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
       ev.preventDefault();
-      const [ansicht, ziel] = a.dataset.nav.split('/');
+      const [ansicht, ziel] = (a.dataset.nav || a.dataset.ansicht).split('/');
       if (a.dataset.sys) zustand.sys = a.dataset.sys;
       const neu = adresse(ansicht, ziel);
-      if (location.hash === neu) {
+      if (location.hash !== neu) location.hash = neu;
+      else if (ziel) {
         // gleiche Adresse (z. B. derselbe Sprunglink noch einmal): nur zum Ziel springen
-        zustand.ziel = ziel || null;
+        zustand.ziel = ziel;
         springeZuZiel();
-      } else location.hash = neu;
+      } else window.scrollTo(0, 0);
     });
     window.addEventListener('hashchange', navigiere);
     let zeitgeber = null;
     window.addEventListener('resize', () => {
       clearTimeout(zeitgeber);
-      zeitgeber = setTimeout(zeichne, 120);
+      zeitgeber = setTimeout(() => {
+        messeLeiste();
+        zeichne();
+      }, 120);
     });
+    let rollt = false;
     window.addEventListener('scroll', () => {
       if (!tipEl.hidden) tipVerbergen();
+      if (rollt) return;
+      rollt = true;
+      requestAnimationFrame(() => {
+        rollt = false;
+        markiereAbschnitt();
+      });
     }, { passive: true });
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') tipVerbergen();
