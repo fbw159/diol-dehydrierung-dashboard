@@ -15,6 +15,11 @@
  *
  * Einheiten: ΔH in kJ/mol, S und cp in J/(mol·K), T in K, p in Pa.
  * Alle Standardgrößen beziehen sich auf T = 298,15 K und p° = 0,1 MPa.
+ *
+ * Temperaturabhängigkeit der Flüssig-Wärmekapazität (τ = T − 298,15 K):
+ *   c_p(l, T) = cp_l + cp_b·τ·(1 − τ/cp_theta)      Diole (cp_theta = 650 K)
+ *   c_p(l, T) = cp_l + cp_b·τ                        Lactone (ohne cp_theta)
+ * Herleitung und Prüfung der Koeffizienten: tools/cp-anpassung.py (liest messdatenCp).
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -22,7 +27,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const stand = '2026-12-10';
+  const stand = '2026-12-14';
 
   // ---------------------------------------------------------------------------
   // Quellen
@@ -152,6 +157,26 @@
       verwendung: 'Reinstoff-Siedetemperaturen von γ-Butyrolacton bei 20–40 kPa (Validierung).',
       pdf: null
     },
+    GoralskiJCED2008: {
+      gruppe: 'lit', genutzt: true,
+      autoren: 'P. Góralski, M. Tkaczyk',
+      titel: 'Heat Capacities of Some Liquid α,ω-Alkanediols within the Temperature Range between (293.15 and 353.15) K',
+      ort: 'Journal of Chemical & Engineering Data 53 (2008) 1932–1934',
+      doi: '10.1021/je800356x',
+      kurz: 'Góralski & Tkaczyk, J. Chem. Eng. Data 2008',
+      verwendung: 'Gemessene Wärmekapazitäten der flüssigen α,ω-Alkandiole C₄ bis C₉ (DSC, 293–353 K) als Grundlage für die Temperaturabhängigkeit von c_{p}(l) der Diole (Rohdaten über NIST TRC ThermoML).',
+      pdf: null
+    },
+    Zabransky1996: {
+      gruppe: 'lit', genutzt: true,
+      autoren: 'M. Zábranský, V. Růžička Jr., V. Majer, E. S. Domalski',
+      titel: 'Heat Capacity of Liquids: Critical Review and Recommended Values',
+      ort: 'Journal of Physical and Chemical Reference Data, Monograph No. 6, American Chemical Society / American Institute of Physics 1996; Werte entnommen aus den Tabellen der Python-Bibliothek chemicals 1.5.2 (C. Bell)',
+      url: 'https://github.com/CalebBell/chemicals',
+      kurz: 'Zábranský et al., JPCRD Monograph 6 (1996)',
+      verwendung: 'Empfohlene Wärmekapazitäten von flüssigem 1,6-Hexandiol (333–513 K) für den Verlauf von c_{p}(l) der Diole oberhalb von 353 K und von γ-Butyrolacton (233–410 K) für c_{p}(l) der Lactone; 1,3-Butandiol und 1,2-Propandiol zur Gegenprüfung.',
+      pdf: null
+    },
     LeitaoJCT1990: {
       gruppe: 'lit', genutzt: true,
       autoren: 'M. L. P. Leitão, G. Pilcher, et al.',
@@ -169,7 +194,7 @@
       ort: 'National Institute of Standards and Technology, Gaithersburg MD',
       url: 'https://webbook.nist.gov/chemistry/',
       kurz: 'NIST Chemistry WebBook',
-      verwendung: 'Standardentropien und Flüssig-Wärmekapazitäten von 1,4-Butandiol (Nistratov et al. 1979), γ-Butyrolacton und δ-Valerolacton (Lebedev & Yevstropov 1983); Schmelz- und Tripelpunkte.',
+      verwendung: 'Standardentropien und Flüssig-Wärmekapazitäten von 1,4-Butandiol (Nistratov et al. 1979), γ-Butyrolacton und δ-Valerolacton (Lebedev & Yevstropov 1983); Schmelz- und Tripelpunkte; Wärmekapazität von H₂(g) als Shomate-Gleichung (Chase, NIST-JANAF Thermochemical Tables, 4. Aufl. 1998).',
       pdf: null
     },
     ThermoML: {
@@ -179,7 +204,7 @@
       ort: 'NIST TRC, Boulder CO',
       url: 'https://trc.nist.gov/ThermoML/',
       kurz: 'NIST TRC ThermoML',
-      verwendung: 'Bezug der Rohdaten (Dampfdrücke) aus Emel’yanenko et al. 2007, Yang et al. 2016, Sun et al. 2017 und Yan et al. 2017.',
+      verwendung: 'Bezug der Rohdaten: Dampfdrücke aus Emel’yanenko et al. 2007, Yang et al. 2016, Sun et al. 2017 und Yan et al. 2017; Wärmekapazitäten aus Góralski & Tkaczyk 2008.',
       pdf: null
     },
     CODATA1989: {
@@ -227,6 +252,19 @@
   // Schätzung c_p(l) alkylsubstituierter δ-Valerolactone: c_p(l, δ-VL) + 30,85 J/(mol·K) je zusätzlichem C
   const cpLactonInkrement = (nC) => Math.round((171.6 + 30.85 * (nC - 5)) * 10) / 10;
 
+  // Temperaturabhängigkeit von c_p(l), τ = T − 298,15 K (Anpassung und Prüfung: tools/cp-anpassung.py)
+  //   Diole:   c_p(T) = c_p(298) + b·τ·(1 − τ/θ) mit θ = 650 K für alle Diole
+  //            b = 0,177·N_C − 0,036 J/(mol·K²) aus den α,ω-Alkandiolen C4–C9 (Góralski & Tkaczyk 2008,
+  //            293–353 K) und 1,6-Hexandiol bis 513 K (Zábranský et al. 1996); Abweichung −1,6 … +1,5 %
+  //   Lactone: c_p(T) = c_p(298) + b·τ mit gleicher relativer Steigung wie γ-Butyrolacton (0,147 %/K)
+  const CP_Q = ['GoralskiJCED2008', 'Zabransky1996'];
+  const THETA_DIOL = 650;
+  const cpAnstiegDiol = (nC) => Math.round((0.177 * nC - 0.036) * 1000) / 1000;
+  const cpAnstiegLacton = (cp298) => Math.round((0.208 / 141.3) * cp298 * 1000) / 1000;
+  const thetaDiol = () => v(THETA_DIOL, CP_Q, 'ausw', null, 'gemeinsamer Wert für alle Diole: beschreibt, wie der Anstieg von c_{p}(l) oberhalb von etwa 400 K abflacht (1,6-Hexandiol bis 513 K); so gewählt, dass die größte Abweichung aller Messreihen am kleinsten ist (±1,6 %)');
+  const bDiolReihe = (nC) => v(cpAnstiegDiol(nC), CP_Q, 'schaetz', null, `aus der Reihe der α,ω-Alkandiole: b = 0,177·N_{C} − 0,036 (N_{C} = ${nC})`);
+  const bLacton = (cp298) => v(cpAnstiegLacton(cp298), ['Zabransky1996'], 'schaetz', null, 'gleiche relative Steigung wie γ-Butyrolacton (0,147 % je K)');
+
   const stoffe = {
     // ===== Referenz =========================================================
     BDO: {
@@ -234,7 +272,9 @@
       cas: '110-63-4', smiles: 'OCCCCO', formel: 'C4H10O2',
       dfH_l: v(-504.7, ['SiewertPCCP2026'], 'ausw', 1.7, 'empfohlener Wert (PCCP 2026, Tab. 10)'),
       S_l: v(223.4, ['NIST'], 'mess', null, 'adiabatische Kalorimetrie (Nistratov et al. 1979, nach NIST)'),
-      cp_l: v(203.3, ['SiewertPCCP2026'], 'ausw', null, 'PCCP 2026, SI Tab. S7 (NIST: 200,1)'),
+      cp_l: v(203.3, ['SiewertPCCP2026', 'GoralskiJCED2008'], 'mess', null, 'PCCP 2026, SI Tab. S7 = Messwert von Góralski & Tkaczyk 2008 (203,27); NIST: 200,1'),
+      cp_b: v(0.643, CP_Q, 'ausw', null, 'hier angepasst an 42 Messwerte (293–353 K, Góralski & Tkaczyk 2008); Abweichung −0,7 … +0,4 %'),
+      cp_theta: thetaDiol(),
       dvapH: v(79.0, ['SiewertPCCP2026', 'SiewertLiquids2025'], 'ausw', 0.7, 'PCCP 2026, Tab. 3/10; Fuel 429 nennt 79,1 ± 0,5'),
       dvapS: v(167.1, ['YangJCED2016', 'SunJCED2017'], 'ausw', null, 'hier angepasst an 7 Siedepunkte (465–501 K) mit Δ_{vap}H(298) = 79,0 kJ/mol und Δ_{l}^{g}c_{p} = −83,3 J/(mol·K); Abweichung der Siededrücke −2,2 … +2,9 %'),
       dcp: v(-83.3, ['SiewertPCCP2026'], 'ausw', null, 'PCCP 2026, SI Tab. S7'),
@@ -248,6 +288,7 @@
       dfH_l: v(-419.07, ['Steele1989'], 'mess', 0.36, 'Verbrennungskalorimetrie; Leitão et al. 1990: −420,9 ± 0,7', ['LeitaoJCT1990']),
       S_l: v(197.4, ['NIST'], 'mess', null, 'adiabatische Kalorimetrie (Lebedev & Yevstropov 1983, nach NIST)'),
       cp_l: v(141.3, ['NIST'], 'mess', null, 'Lebedev & Yevstropov 1983, nach NIST'),
+      cp_b: v(0.208, ['Zabransky1996'], 'ausw', null, 'hier angepasst an die empfohlenen Werte 290–410 K (Zábranský et al. 1996); Abweichung ± 0,2 %'),
       dvapH: v(54.1, ['SiewertFuel2027', 'SiewertEF2026'], 'ausw', 0.2, 'Fuel 427, zitiert in Siewert et al. 2026, Tab. 3; Steele 1989: 53,46'),
       dvapS: v(118.0, ['Steele1989'], 'ausw', null, 'hier angepasst an 22 Dampfdrücke (361–523 K, Steele 1989) bei festem Δ_{vap}H(298) = 54,1; Fuel 427: 117,5 ± 0,2 (ergäbe 5–8 % zu niedrige Dampfdrücke)'),
       dcp: v(-48.6, ['Steele1989'], 'ausw', null, 'aus Δ_{vap}H(298 K) = 53,46 und Δ_{vap}H(400 K) = 48,51 kJ/mol (Steele 1989, Tab. 20)'),
@@ -261,7 +302,9 @@
       cas: '111-29-5', smiles: 'OCCCCCO', formel: 'C5H12O2',
       dfH_l: v(-530.2, ['SiewertPCCP2026'], 'ausw', 2.5, 'empfohlener Wert (PCCP 2026, Tab. 10)'),
       S_l: v(243.2, EF, 'ausw', null, 'Siewert et al. 2026, Tab. 6 (aus Fuel 427)'),
-      cp_l: v(232.5, ['SiewertPCCP2026'], 'ausw', null, 'PCCP 2026, SI Tab. S7'),
+      cp_l: v(232.5, ['SiewertPCCP2026', 'GoralskiJCED2008'], 'mess', null, 'PCCP 2026, SI Tab. S7 = Messwert von Góralski & Tkaczyk 2008 (232,49)'),
+      cp_b: v(0.825, CP_Q, 'ausw', null, 'hier angepasst an 42 Messwerte (293–353 K, Góralski & Tkaczyk 2008); Abweichung −0,9 … +0,5 %'),
+      cp_theta: thetaDiol(),
       cp_g: v(146.0, EF, 'ausw', null, 'B3LYP (Tab. 6)'),
       dvapH: v(87.08, ['SiewertPCCP2026'], 'ausw', null, 'aus der Dampfdruckgleichung SI Tab. S6 (Transpiration 303–351 K); empfohlener Mittelwert 86,6 ± 0,6'),
       dvapS: v(182.78, ['SiewertPCCP2026'], 'ausw', null, 'aus der Dampfdruckgleichung SI Tab. S6'),
@@ -274,6 +317,7 @@
       dfH_l: v(-437.4, EF, 'mess', null, 'Fuel 427, zitiert in Siewert et al. 2026, Tab. 4; Leitão et al. 1990: −437,6 ± 0,8', ['LeitaoJCT1990']),
       S_l: v(219.0, ['NIST', 'SiewertEF2026'], 'mess', null, 'Lebedev & Yevstropov 1983; die Reaktionsentropie R1 (Tab. 8) entspricht 221,3'),
       cp_l: v(171.6, ['NIST'], 'mess', null, 'Lebedev & Yevstropov 1983, nach NIST'),
+      cp_b: bLacton(171.6),
       cp_g: v(105.6, EF, 'ausw', null, 'B3LYP (Tab. 6)'),
       dvapH: v(58.1, ['SiewertFuel2027', 'SiewertEF2026'], 'ausw', 0.3, 'Fuel 427, zitiert in Siewert et al. 2026, Tab. 3'),
       dvapS: v(121.7, ['SiewertFuel2027', 'SiewertEF2026'], 'ausw', 0.6, 'Fuel 427, zitiert in Siewert et al. 2026, Tab. 3'),
@@ -288,6 +332,7 @@
       dfH_l: v(-564.5, EF, 'ausw', null, 'G3MP2 + Δ_{vap}H (Tab. 4); kalorimetrisch −565,6 ± 1,5 (Tab. 5)'),
       S_l: v(281.2, EF, 'ausw'), cp_g: v(164.2, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpDiolGlS5(6), ['SiewertPCCP2026'], 'schaetz', null, 'Gl. S5 (N_{C} = 6)'),
+      cp_b: bDiolReihe(6), cp_theta: thetaDiol(),
       dvapH: v(87.0, EF, 'ausw', 0.7), dvapS: v(182.9, EF, 'ausw', 2.3),
       dcp: v(Math.round((164.2 - cpDiolGlS5(6)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -296,6 +341,7 @@
       cas: '4457-71-0', smiles: 'CC(CCO)CCO', formel: 'C6H14O2',
       dfH_l: v(-555.6, EF, 'ausw'), S_l: v(276.2, EF, 'ausw'), cp_g: v(160.4, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpDiolGlS5(6), ['SiewertPCCP2026'], 'schaetz', null, 'Gl. S5 (N_{C} = 6)'),
+      cp_b: bDiolReihe(6), cp_theta: thetaDiol(),
       dvapH: v(90.4, EF, 'ausw', 0.5), dvapS: v(184.5, EF, 'ausw', 0.9),
       dcp: v(Math.round((160.4 - cpDiolGlS5(6)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -304,6 +350,7 @@
       cas: '1823966-48-8', smiles: 'CC(CCO)CC(C)O', formel: 'C7H16O2',
       dfH_l: v(-589.2, EF, 'ausw'), S_l: v(309.1, EF, 'ausw'), cp_g: v(183.5, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpDiolGlS5(7), ['SiewertPCCP2026'], 'schaetz', null, 'Gl. S5 (N_{C} = 7)'),
+      cp_b: bDiolReihe(7), cp_theta: thetaDiol(),
       dvapH: v(88.3, EF, 'ausw', 1.3), dvapS: v(188.4, EF, 'ausw', 8.5),
       dcp: v(Math.round((183.5 - cpDiolGlS5(7)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -312,6 +359,7 @@
       cas: '1600066-82-7', smiles: 'CC(CCC(C)O)CO', formel: 'C7H16O2',
       dfH_l: v(-599.4, EF, 'ausw'), S_l: v(315.5, EF, 'ausw'), cp_g: v(182.3, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpDiolGlS5(7), ['SiewertPCCP2026'], 'schaetz', null, 'Gl. S5 (N_{C} = 7)'),
+      cp_b: bDiolReihe(7), cp_theta: thetaDiol(),
       dvapH: v(91.3, EF, 'ausw', 1.4), dvapS: v(187.5, EF, 'ausw', 4.9),
       dcp: v(Math.round((182.3 - cpDiolGlS5(7)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -320,6 +368,7 @@
       cas: '3121-82-2', smiles: 'CC(C)(CCCO)CO', formel: 'C7H16O2',
       dfH_l: v(-589.8, EF, 'ausw'), S_l: v(303.1, EF, 'ausw'), cp_g: v(186.4, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpDiolGlS5(7), ['SiewertPCCP2026'], 'schaetz', null, 'Gl. S5 (N_{C} = 7)'),
+      cp_b: bDiolReihe(7), cp_theta: thetaDiol(),
       dvapH: v(90.9, EF, 'ausw', 1.4), dvapS: v(190.9, EF, 'ausw', 8.8),
       dcp: v(Math.round((186.4 - cpDiolGlS5(7)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -328,6 +377,7 @@
       cas: '53120-74-4', smiles: 'CC(C)(CCO)CCO', formel: 'C7H16O2',
       dfH_l: v(-591.8, EF, 'ausw'), S_l: v(292.1, EF, 'ausw'), cp_g: v(182.1, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpDiolGlS5(7), ['SiewertPCCP2026'], 'schaetz', null, 'Gl. S5 (N_{C} = 7)'),
+      cp_b: bDiolReihe(7), cp_theta: thetaDiol(),
       dvapH: v(91.0, EF, 'ausw', 1.3), dvapS: v(189.9, EF, 'ausw', 6.1),
       dcp: v(Math.round((182.1 - cpDiolGlS5(7)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -336,6 +386,7 @@
       cas: '60096-09-5', smiles: 'CCC(O)CCCCO', formel: 'C7H16O2',
       dfH_l: v(-586.0, EF, 'ausw'), S_l: v(310.4, EF, 'ausw'), cp_g: v(180.9, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpDiolGlS5(7), ['SiewertPCCP2026'], 'schaetz', null, 'Gl. S5 (N_{C} = 7)'),
+      cp_b: bDiolReihe(7), cp_theta: thetaDiol(),
       dvapH: v(90.9, EF, 'ausw', 1.4), dvapS: v(193.7, EF, 'ausw', 8.4),
       dcp: v(Math.round((180.9 - cpDiolGlS5(7)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -344,6 +395,7 @@
       cas: '57740-00-8', smiles: 'CC(C)C(O)CCCCO', formel: 'C8H18O2',
       dfH_l: v(-612.0, EF, 'ausw'), S_l: v(350.7, EF, 'ausw'), cp_g: v(203.7, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpDiolGlS5(8), ['SiewertPCCP2026'], 'schaetz', null, 'Gl. S5 (N_{C} = 8)'),
+      cp_b: bDiolReihe(8), cp_theta: thetaDiol(),
       dvapH: v(92.0, EF, 'ausw', 1.4), dvapS: v(189.4, EF, 'ausw', 9.9),
       dcp: v(Math.round((203.7 - cpDiolGlS5(8)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -352,6 +404,7 @@
       cas: '117856-32-3', smiles: 'CC(C)(C)C(O)CCCCO', formel: 'C9H20O2',
       dfH_l: v(-641.9, EF, 'ausw'), S_l: v(373.0, EF, 'ausw'), cp_g: v(228.4, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpDiolGlS5(9), ['SiewertPCCP2026'], 'schaetz', null, 'Gl. S5 (N_{C} = 9)'),
+      cp_b: bDiolReihe(9), cp_theta: thetaDiol(),
       dvapH: v(93.9, EF, 'ausw', 1.3), dvapS: v(198.9, EF, 'ausw', 8.1),
       dcp: v(Math.round((228.4 - cpDiolGlS5(9)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -360,6 +413,7 @@
       cas: '1011-61-6', smiles: 'OCCCCC(O)c1ccccc1', formel: 'C11H16O2',
       dfH_l: v(-469.0, EF, 'ausw'), S_l: v(326.5, EF, 'ausw'), cp_g: v(215.8, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(343.6, ['SiewertEF2026', 'SiewertPCCP2026'], 'schaetz', null, 'grobe Schätzung: c_{p}(g) · c_{p}(l)/c_{p}(g) von 1,5-Pentandiol (Gl. S5 gilt nicht für Aromaten)'),
+      cp_b: v(1.09, CP_Q, 'schaetz', null, 'grobe Schätzung: Diol-Reihe mit N_{C} = 5 (0,849) plus Benzol (0,24 J/(mol·K²), Zábranský et al. 1996)'), cp_theta: thetaDiol(),
       dvapH: v(105.0, EF, 'ausw', 1.9), dvapS: v(198.1, EF, 'ausw', 9.3),
       dcp: v(-127.8, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -371,6 +425,7 @@
       cas: '823-22-3', smiles: 'CC1CCCC(=O)O1', formel: 'C6H10O2',
       dfH_l: v(-481.9, EF, 'ausw'), S_l: v(242.5, EF, 'ausw'), cp_g: v(129.6, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpLactonInkrement(6), ['NIST', 'SiewertPCCP2026'], 'schaetz', null, 'δ-VL + 30,85 J/(mol·K) je C'),
+      cp_b: bLacton(cpLactonInkrement(6)),
       dvapH: v(60.5, EF, 'ausw', 0.3), dvapS: v(129.2, EF, 'ausw', 0.6),
       dcp: v(Math.round((129.6 - cpLactonInkrement(6)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -379,6 +434,7 @@
       cas: '1121-84-2', smiles: 'CC1CCOC(=O)C1', formel: 'C6H10O2',
       dfH_l: v(-472.2, EF, 'ausw'), S_l: v(244.2, EF, 'ausw'), cp_g: v(129.3, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpLactonInkrement(6), ['NIST', 'SiewertPCCP2026'], 'schaetz', null, 'δ-VL + 30,85 J/(mol·K) je C'),
+      cp_b: bLacton(cpLactonInkrement(6)),
       dvapH: v(60.5, EF, 'ausw', 1.0), dvapS: v(127.3, EF, 'ausw', 2.9),
       dcp: v(Math.round((129.3 - cpLactonInkrement(6)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -387,6 +443,7 @@
       cas: '3720-20-5', smiles: 'CC1CC(C)OC(=O)C1', formel: 'C7H12O2',
       dfH_l: v(-515.0, EF, 'ausw'), S_l: v(281.6, EF, 'ausw'), cp_g: v(153.4, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpLactonInkrement(7), ['NIST', 'SiewertPCCP2026'], 'schaetz', null, 'δ-VL + 30,85 J/(mol·K) je C'),
+      cp_b: bLacton(cpLactonInkrement(7)),
       dvapH: v(61.7, EF, 'ausw', 1.1), dvapS: v(127.6, EF, 'ausw', 2.5),
       dcp: v(Math.round((153.4 - cpLactonInkrement(7)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -395,6 +452,7 @@
       cas: '3720-22-7', smiles: 'CC1CCC(C)OC1=O', formel: 'C7H12O2',
       dfH_l: v(-512.9, EF, 'ausw'), S_l: v(276.9, EF, 'ausw'), cp_g: v(153.0, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpLactonInkrement(7), ['NIST', 'SiewertPCCP2026'], 'schaetz', null, 'δ-VL + 30,85 J/(mol·K) je C'),
+      cp_b: bLacton(cpLactonInkrement(7)),
       dvapH: v(62.9, EF, 'ausw', 1.2), dvapS: v(132.7, EF, 'ausw', 2.8),
       dcp: v(Math.round((153.0 - cpLactonInkrement(7)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -403,6 +461,7 @@
       cas: '4830-05-1', smiles: 'CC1(C)CCCOC1=O', formel: 'C7H12O2',
       dfH_l: v(-501.8, EF, 'ausw'), S_l: v(272.7, EF, 'ausw'), cp_g: v(152.0, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpLactonInkrement(7), ['NIST', 'SiewertPCCP2026'], 'schaetz', null, 'δ-VL + 30,85 J/(mol·K) je C'),
+      cp_b: bLacton(cpLactonInkrement(7)),
       dvapH: v(62.8, EF, 'ausw', 1.4), dvapS: v(132.6, EF, 'ausw', 9.4),
       dcp: v(Math.round((152.0 - cpLactonInkrement(7)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -411,6 +470,7 @@
       cas: '22791-80-6', smiles: 'CC1(C)CCOC(=O)C1', formel: 'C7H12O2',
       dfH_l: v(-506.6, EF, 'ausw'), S_l: v(273.2, EF, 'ausw'), cp_g: v(151.2, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpLactonInkrement(7), ['NIST', 'SiewertPCCP2026'], 'schaetz', null, 'δ-VL + 30,85 J/(mol·K) je C'),
+      cp_b: bLacton(cpLactonInkrement(7)),
       dvapH: v(62.6, EF, 'ausw', 1.2), dvapS: v(129.6, EF, 'ausw', 2.7),
       dcp: v(Math.round((151.2 - cpLactonInkrement(7)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -420,6 +480,7 @@
       dfH_l: v(-508.9, EF, 'ausw', null, 'G3MP2 + Δ_{vap}H (Tab. 4); kalorimetrisch −509,5 ± 1,6 (Tab. 5)'),
       S_l: v(272.5, EF, 'ausw'), cp_g: v(150.2, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpLactonInkrement(7), ['NIST', 'SiewertPCCP2026'], 'schaetz', null, 'δ-VL + 30,85 J/(mol·K) je C'),
+      cp_b: bLacton(cpLactonInkrement(7)),
       dvapH: v(65.9, EF, 'ausw', 1.1), dvapS: v(139.3, EF, 'ausw', 3.8),
       dcp: v(Math.round((150.2 - cpLactonInkrement(7)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -428,6 +489,7 @@
       cas: '28525-62-4', smiles: 'CC(C)C1CCCC(=O)O1', formel: 'C8H14O2',
       dfH_l: v(-534.5, EF, 'ausw'), S_l: v(310.1, EF, 'ausw'), cp_g: v(173.2, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpLactonInkrement(8), ['NIST', 'SiewertPCCP2026'], 'schaetz', null, 'δ-VL + 30,85 J/(mol·K) je C'),
+      cp_b: bLacton(cpLactonInkrement(8)),
       dvapH: v(65.4, EF, 'ausw', 1.0), dvapS: v(137.6, EF, 'ausw', 6.8),
       dcp: v(Math.round((173.2 - cpLactonInkrement(8)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     },
@@ -437,6 +499,7 @@
       dfH_l: v(-568.3, EF, 'ausw'), S_l: v(334.8, EF, 'ausw', null, 'Tab. 6 (die Reaktionsentropie R10 beruht auf diesem Wert)'),
       cp_g: v(197.8, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(cpLactonInkrement(9), ['NIST', 'SiewertPCCP2026'], 'schaetz', null, 'δ-VL + 30,85 J/(mol·K) je C'),
+      cp_b: bLacton(cpLactonInkrement(9)),
       dvapH: v(67.2, EF, 'ausw', 1.5),
       dvapS: v(143.7, EF, 'ausw', null, 'S°(g) − S°(l) = 478,5 − 334,8 (Tab. 6); die in Tab. 3/6 genannten 176,6 ± 9,9 passen nicht zu S°(l) und Δ_{r}S (siehe Datenhinweise)'),
       dcp: v(Math.round((197.8 - cpLactonInkrement(9)) * 10) / 10, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
@@ -446,6 +509,7 @@
       cas: '10413-17-9', smiles: 'O=C1CCCC(O1)c1ccccc1', formel: 'C11H12O2',
       dfH_l: v(-371.0, EF, 'ausw'), S_l: v(294.8, EF, 'ausw'), cp_g: v(184.7, EF, 'ausw', null, 'B3LYP'),
       cp_l: v(300.1, ['SiewertEF2026', 'NIST'], 'schaetz', null, 'grobe Schätzung: c_{p}(g) · c_{p}(l)/c_{p}(g) von δ-VL'),
+      cp_b: bLacton(300.1),
       dvapH: v(80.1, EF, 'ausw', 1.4), dvapS: v(151.9, EF, 'ausw', 4.7),
       dcp: v(-115.4, EF, 'schaetz', null, 'c_{p}(g) − c_{p}(l)')
     }
@@ -571,8 +635,10 @@
       text: 'Für BDO lag keine Dampfdruckgleichung der AG vor. Δ_{vap}S wurde an die gemessenen Siedetemperaturen bei 30–101 kPa angepasst (Δ_{vap}H = 79,0 kJ/mol und Δ_{l}^{g}c_{p} = −83,3 J/(mol·K) aus PCCP 2026 fest).' },
     { titel: 'Dampfdrücke der substituierten Systeme bei Prozesstemperatur', q: EF,
       text: 'Δ_{vap}H und Δ_{vap}S der R-substituierten Diole und Lactone stammen aus Siewert et al. 2026 – teils aus Dampfdruckmessungen nahe Raumtemperatur, teils aus Korrelationen (Unsicherheit von Δ_{vap}S bis ±10 J/(mol·K)); Δ_{l}^{g}c_{p} ist geschätzt. Die Extrapolation auf 100–250 °C ist entsprechend unsicher: ±8 J/(mol·K) in Δ_{vap}S ändern den Dampfdruck etwa um den Faktor 2,6. Der Verdampfungsanteil ist für diese Systeme als Abschätzung zu lesen; bei den Voreinstellungen ist er für die Shortlist klein gegenüber Reaktion und Aufheizen.' },
-    { titel: 'Wärmekapazitäten der substituierten Diole und Lactone', q: ['SiewertPCCP2026', 'SiewertEF2026'],
-      text: 'Die SI von Siewert et al. 2026 (Tab. S7/S8) lag nicht vor. c_{p}(l) der Diole ist mit Gl. S5 aus PCCP 2026 geschätzt (gilt streng für α,ω-Diole), der Lactone über ein CH₂-Inkrement; Δ_{l}^{g}c_{p} = c_{p}(g, B3LYP) − c_{p}(l). Die Unsicherheit liegt bei etwa ±5 % (Phenylsysteme deutlich mehr).' },
+    { titel: 'Wärmekapazitäten der substituierten Diole und Lactone bei 298 K', q: ['SiewertPCCP2026', 'SiewertEF2026', 'Zabransky1996'],
+      text: 'Die SI von Siewert et al. 2026 (Tab. S7/S8) lag nicht vor. c_{p}(l) der Diole ist mit Gl. S5 aus PCCP 2026 geschätzt (gilt streng für α,ω-Diole), der Lactone über ein CH₂-Inkrement; Δ_{l}^{g}c_{p} = c_{p}(g, B3LYP) − c_{p}(l). Die Unsicherheit liegt bei etwa ±5 % (Phenylsysteme deutlich mehr). Gl. S5 unterscheidet nicht zwischen primären und sekundären OH-Gruppen: Gemessene Diole mit sekundärer OH-Gruppe liegen bei 298 K um 13 bis 16 J/(mol·K) über dem α,ω-Isomer (1,2-Propandiol 190 gegenüber 177, 1,3-Butandiol 218 gegenüber 203; Zábranský et al. 1996). Für R2, R4, R5 und R8 bis R11 ist das Aufheizen deshalb vermutlich um etwa 5 % zu niedrig angesetzt.' },
+    { titel: 'Temperaturabhängigkeit der Wärmekapazität', q: ['GoralskiJCED2008', 'Zabransky1996'],
+      text: 'Gemessen ist c_{p}(l, T) für 1,4-Butandiol und 1,5-Pentandiol nur zwischen 293 und 353 K; darüber stützt sich der Verlauf auf 1,6-Hexandiol (bis 513 K). Die Übertragung auf die substituierten Diole über die Zahl der C-Atome (b = 0,177·N_{C} − 0,036) ist an 1,3-Butandiol und 1,2-Propandiol geprüft, die nicht in die Anpassung eingehen: Ihr Anstieg b (0,70 und 0,49 J/(mol·K²)) weicht höchstens 4 % vom Reihenwert für dieselbe C-Zahl ab. Die Formel gibt alle verwendeten Messreihen auf −1,6 … +1,5 % wieder. Für die Lactone ist nur γ-Butyrolacton gemessen (233–410 K); die übrigen übernehmen dessen relative Steigung. Die Verdampfungsenthalpie folgt mit konstantem Δ_{l}^{g}c_{p} (Vorgehen der Arbeitsgruppe bei der Auswertung von Dampfdrücken).' },
     { titel: 'Schmelzpunkte', q: ['SiewertPCCP2026'],
       text: 'Schmelzdaten liegen nur für 1,4-Butandiol vollständig vor. Für alle anderen Diole wird ein flüssiger Zulauf angenommen.' },
     { titel: '1,6-Hexandiol / ε-Caprolacton nicht bilanziert', q: ['SiewertFuel2027', 'SiewertEF2026'],
@@ -609,6 +675,68 @@
   ];
 
   // ---------------------------------------------------------------------------
+  // Wärmekapazitäten flüssiger Diole und Lactone über der Temperatur  [T in K, c_p in J/(mol·K)]
+  // ---------------------------------------------------------------------------
+  // zweck: 'anpassung' = geht in die Koeffizienten cp_b/cp_theta ein, 'pruefung' = unabhängige Gegenprüfung
+  // stoff: ID in „stoffe“ (dann erscheint der Datensatz im Dashboard) oder null (nur Anpassung/Prüfung)
+  const G08 = ['GoralskiJCED2008'];
+  const Z96 = ['Zabransky1996'];
+  const messdatenCp = [
+    { stoff: 'BDO', name: '1,4-Butandiol', nC: 4, q: G08, methode: 'DSC', zweck: 'anpassung', punkte: [
+      [293.15, 200.51], [294.65, 201.33], [296.15, 202.16], [297.65, 202.99], [298.15, 203.27], [299.15, 203.82],
+      [300.65, 204.67], [302.15, 205.51], [303.65, 206.36], [305.15, 207.22], [306.65, 208.08], [308.15, 208.95],
+      [309.65, 209.82], [311.15, 210.7], [312.65, 211.58], [314.15, 212.47], [315.65, 213.36], [317.15, 214.26],
+      [318.65, 215.17], [320.15, 216.08], [321.65, 216.99], [323.15, 217.91], [324.65, 218.83], [326.15, 219.76],
+      [327.65, 220.7], [329.15, 221.64], [330.65, 222.58], [332.15, 223.53], [333.65, 224.49], [335.15, 225.45],
+      [336.65, 226.41], [338.15, 227.38], [339.65, 228.36], [341.15, 229.34], [342.65, 230.33], [344.15, 231.32],
+      [345.65, 232.32], [347.15, 233.32], [348.65, 234.32], [350.15, 235.34], [351.65, 236.35], [353.15, 237.38]] },
+    { stoff: 'PDO15', name: '1,5-Pentandiol', nC: 5, q: G08, methode: 'DSC', zweck: 'anpassung', punkte: [
+      [293.15, 229.04], [294.65, 230.06], [296.15, 231.1], [297.65, 232.14], [298.15, 232.49], [299.15, 233.19],
+      [300.65, 234.25], [302.15, 235.31], [303.65, 236.39], [305.15, 237.47], [306.65, 238.56], [308.15, 239.66],
+      [309.65, 240.77], [311.15, 241.89], [312.65, 243.01], [314.15, 244.14], [315.65, 245.28], [317.15, 246.43],
+      [318.65, 247.59], [320.15, 248.76], [321.65, 249.93], [323.15, 251.11], [324.65, 252.3], [326.15, 253.5],
+      [327.65, 254.7], [329.15, 255.92], [330.65, 257.14], [332.15, 258.37], [333.65, 259.61], [335.15, 260.86],
+      [336.65, 262.11], [338.15, 263.38], [339.65, 264.65], [341.15, 265.93], [342.65, 267.22], [344.15, 268.51],
+      [345.65, 269.82], [347.15, 271.13], [348.65, 272.45], [350.15, 273.78], [351.65, 275.12], [353.15, 276.46]] },
+    { stoff: null, name: '1,6-Hexandiol', nC: 6, q: G08, methode: 'DSC', zweck: 'anpassung', punkte: [
+      [342.65, 307.41], [344.15, 308.91], [345.65, 310.4], [347.15, 311.88], [348.65, 313.36], [350.15, 314.84],
+      [351.65, 316.31], [353.15, 317.77]] },
+    { stoff: null, name: '1,7-Heptandiol', nC: 7, q: G08, methode: 'DSC', zweck: 'anpassung', punkte: [
+      [293.15, 292.06], [294.65, 293.4], [296.15, 294.75], [297.65, 296.11], [299.15, 297.48], [300.65, 298.87],
+      [302.15, 300.26], [303.65, 301.67], [305.15, 303.09], [306.65, 304.51], [308.15, 305.95], [309.65, 307.41],
+      [311.15, 308.87], [312.65, 310.34], [314.15, 311.83], [315.65, 313.33], [317.15, 314.83], [318.65, 316.35],
+      [320.15, 317.88], [321.65, 319.43], [323.15, 320.98], [324.65, 322.54], [326.15, 324.12], [327.65, 325.71],
+      [329.15, 327.31], [332.15, 330.54], [333.65, 332.17], [335.15, 333.81], [336.65, 335.47], [338.15, 337.13],
+      [339.65, 338.81], [341.15, 340.5], [342.65, 342.2], [344.15, 343.91], [345.65, 345.63], [347.15, 347.37],
+      [348.65, 349.11], [350.15, 350.87], [351.65, 352.64], [353.15, 354.42]] },
+    { stoff: null, name: '1,8-Octandiol', nC: 8, q: G08, methode: 'DSC', zweck: 'anpassung', punkte: [
+      [333.65, 371.35], [335.15, 373.24], [336.65, 375.13], [338.15, 377.03], [339.65, 378.93], [341.15, 380.83],
+      [342.65, 382.74], [344.15, 384.65], [345.65, 386.56], [347.15, 388.48], [348.65, 390.4], [350.15, 392.32],
+      [351.65, 394.24], [353.15, 396.17]] },
+    { stoff: null, name: '1,9-Nonandiol', nC: 9, q: G08, methode: 'DSC', zweck: 'anpassung', punkte: [
+      [318.65, 389.02], [320.15, 391.15], [321.65, 393.27], [323.15, 395.39], [324.65, 397.51], [326.15, 399.62],
+      [327.65, 401.73], [329.15, 403.84], [330.65, 405.94], [332.15, 408.03], [333.65, 410.12], [335.15, 412.21],
+      [336.65, 414.3], [338.15, 416.38], [339.65, 418.45], [341.15, 420.52], [342.65, 422.59], [344.15, 424.66],
+      [345.65, 426.72], [347.15, 428.77], [348.65, 430.82], [350.15, 432.87], [351.65, 434.92], [353.15, 436.95]] },
+    { stoff: null, name: '1,6-Hexandiol', nC: 6, q: Z96, methode: 'empfohlene Werte', zweck: 'anpassung', punkte: [
+      [340, 300.9], [350, 311.9], [360, 322.3], [370, 332.1], [380, 341.3], [390, 350.0], [400, 358.1], [410, 365.5],
+      [420, 372.5], [430, 378.8], [440, 384.5], [450, 389.7], [460, 394.3], [470, 398.3], [480, 401.7], [490, 404.5],
+      [500, 406.8], [510, 408.5]] },
+    { stoff: 'GBL', name: 'γ-Butyrolacton', nC: 4, q: Z96, methode: 'empfohlene Werte', zweck: 'anpassung', punkte: [
+      [240, 131.83], [250, 133.15], [260, 134.62], [270, 136.23], [280, 137.96], [290, 139.80], [300, 141.74],
+      [310, 143.74], [320, 145.80], [330, 147.91], [340, 150.04], [350, 152.18], [360, 154.32], [370, 156.43],
+      [380, 158.50], [390, 160.52], [400, 162.47], [410, 164.34]] },
+    { stoff: null, name: '1,3-Butandiol', nC: 4, q: Z96, methode: 'empfohlene Werte', zweck: 'pruefung', punkte: [
+      [290, 213.2], [300, 219.7], [310, 226.1], [320, 232.6], [330, 239.0], [340, 245.3], [350, 251.6], [360, 257.7],
+      [370, 263.6], [380, 269.4], [390, 274.9], [400, 280.1], [410, 285.0], [420, 289.6], [430, 293.9], [440, 297.7],
+      [450, 301.2], [460, 304.1], [470, 306.7], [480, 309.0], [490, 311.0], [500, 312.8]] },
+    { stoff: null, name: '1,2-Propandiol', nC: 3, q: Z96, methode: 'empfohlene Werte', zweck: 'pruefung', punkte: [
+      [290, 186.3], [300, 190.9], [310, 195.6], [320, 200.3], [330, 204.9], [340, 209.5], [350, 214.0], [360, 218.3],
+      [370, 222.6], [380, 226.6], [390, 230.3], [400, 233.9], [410, 237.1], [420, 240.1], [430, 242.8], [440, 245.4],
+      [450, 247.7], [460, 250.0], [470, 252.1], [480, 254.2], [490, 256.3], [500, 258.4]] }
+  ];
+
+  // ---------------------------------------------------------------------------
   // Konstanten und Voreinstellungen
   // ---------------------------------------------------------------------------
   const konstanten = {
@@ -617,6 +745,9 @@
     p0: 1e5,                 // Pa (Standarddruck 0,1 MPa)
     S_H2: 130.68,            // J/(mol·K), CODATA 1989
     Hu_H2: 241.83,           // kJ/mol, unterer Heizwert (−Δ_fH°(H2O, g), CODATA 1989)
+    // Wärmekapazität von H2(g), Shomate-Gleichung (NIST Chemistry WebBook; Chase 1998), t = T/1000:
+    //   c_p = A + B·t + C·t² + D·t³ + E/t²  in J/(mol·K), gültig 298–1000 K
+    shomateH2: { A: 33.066178, B: -11.363417, C: 11.432816, D: -2.772874, E: -0.158558, Tmin: 298, Tmax: 1000 },
     atommassen: { C: 12.011, H: 1.008, O: 15.999 } // g/mol (IUPAC, konventionelle Werte)
   };
 
@@ -630,5 +761,5 @@
     auswahl: 'shortlist' // 'shortlist' (Referenz + Stammsystem + Shortlist) | 'alle'
   };
 
-  return { stand, quellen, stoffe, systeme, hinweise, messdaten, konstanten, voreinstellungen };
+  return { stand, quellen, stoffe, systeme, hinweise, messdaten, messdatenCp, konstanten, voreinstellungen };
 });

@@ -9,7 +9,8 @@ Diol(l)  ⇌  Lacton(l) + 2 H₂(g)
 Das Dashboard berechnet, wie viel Wärme die Dehydrierung je freigesetztem Mol H₂ braucht –
 aufgeteilt in **Reaktionsenthalpie**, **Aufheizen des Zulaufs** und **Verdampfung** von Diol und
 Lacton in den H₂-Strom – und vergleicht R-substituierte 1,5-Pentandiol/δ-Valerolacton-Systeme mit
-der Referenz **1,4-Butandiol/γ-Butyrolacton**.
+der Referenz **1,4-Butandiol/γ-Butyrolacton**. Alle Listen und Diagramme sind aufsteigend nach der
+Reaktionsenthalpie Δ<sub>r</sub>H° (298 K) geordnet.
 
 **Online:** https://fbw159.github.io/diol-dehydrierung-dashboard/
 
@@ -19,8 +20,8 @@ der Referenz **1,4-Butandiol/γ-Butyrolacton**.
 |---|---|
 | Übersicht | Ergebnis in einem Satz, Wärmebedarf je System (gestapelt), Verlauf über dem Zielumsatz, ausgewähltes System, sortierbare Vergleichstabelle |
 | Kandidaten | Reaktionsgleichungen mit Strukturformeln (Substituent R grün markiert) und Datenblatt je System |
-| Stoffdaten | Thermochemische Daten aller 24 Stoffe mit Herkunft; Dampfdruckmodell gegen Messwerte |
-| Methodik | Bilanzraum, Gleichungen, Kennzahlen, Shortlist-Kriterium, Datenhinweise |
+| Stoffdaten | Daten aller 24 Stoffe bei 298 K mit Herkunft; Wärmekapazität, Verdampfungsenthalpie und Dampfdruck bei wählbarer Temperatur; Modelle für Wärmekapazität und Dampfdruck gegen Messwerte |
+| Methodik | Herleitung Schritt für Schritt (Gl. 1–21): Gleichgewicht, Gleichgewichtstemperatur, Reaktortemperatur bei Zielumsatz, temperaturabhängige Stoffwerte, Wärmebedarf; Rechenbeispiel mit den Zahlen des ausgewählten Systems; Kennzahlen, Datenhinweise |
 | Quellen | Alle verwendeten Quellen, Arbeiten der Arbeitsgruppe zuerst, mit „wofür verwendet“ |
 
 Prozessparameter (Zielumsatz oder Reaktortemperatur, Druck, Zulauftemperatur, Wärmerückgewinnung,
@@ -51,7 +52,24 @@ tests/                    Prüfungen der Daten und des Rechenkerns (npm test)
 tools/
   strukturen-erzeugen.mjs Strukturformeln aus den SMILES in daten.js zeichnen (RDKit)
   nachrechnung.py         unabhängige Nachrechnung des Rechenkerns in Python
+  cp-anpassung.py         Herleitung und Prüfung der Koeffizienten c_p(T) aus den Messreihen
 ```
+
+## Rechenmodell in Kürze
+
+Je mol H₂: `q = q_R + q_A + q_V`
+
+- `q_R = Δ_rH(T_R)/2` – Reaktionsenthalpie bei Reaktortemperatur (Kirchhoff, mit den Wärmekapazitäten
+  von Diol, Lacton und H₂),
+- `q_A = (1 − η)·[∫ c_p,l(Diol) dT + Δ_fusH]/(2X)` – Aufheizen des Zulaufs mit temperaturabhängiger
+  Wärmekapazität; je mol H₂ werden 1/(2X) mol Diol aufgeheizt,
+- `q_V` – Verdampfung von Lacton und Diol in den H₂-Strom (Raoult) mit Dampfdruck und
+  Verdampfungsenthalpie bei Reaktortemperatur.
+
+Die Reaktortemperatur für einen Zielumsatz ist die Nullstelle von
+`ln K(T) − ln[X/(1 − X)] − 2·ln[p_H2(T)/p°]` (Bisektion; die Funktion steigt streng monoton).
+Die Gleichgewichtstemperatur `T_eq = Δ_rH°/Δ_rS°` ist die Kennzahl, bei der K = 1 ist.
+Herleitung, Annahmen und ein Rechenbeispiel stehen im Dashboard unter „Methodik“.
 
 ## Daten ändern oder ergänzen
 
@@ -71,22 +89,36 @@ dvapH: v(87.0, ['SiewertEF2026'], 'ausw', 0.7, 'Hinweis')
 ## Prüfen
 
 ```bash
-npm test                    # 18 Tests: Daten vollständig und konsistent, Rechenkern gegen Handrechnungen
+npm test                    # 30 Tests: Daten vollständig und konsistent, Rechenkern gegen Handrechnungen
 npm install && npm run strukturen   # Strukturformeln neu erzeugen (installiert RDKit.js)
 python3 tools/nachrechnung.py       # unabhängige Nachrechnung in Python (benötigt SciPy)
+python3 tools/cp-anpassung.py       # Koeffizienten c_p(T) gegen die Messreihen (benötigt NumPy)
 ```
 
 Die Tests prüfen unter anderem: jede Zahl hat Quelle und Datenart; Diol und Lacton unterscheiden sich
-um genau 4 H; Hess’scher Satz und Entropiebilanz der Reaktionsdaten; Dampfdruckmodell gegen
-Messwerte; Gleichgewichtstemperatur, Massenwirkungsgesetz und Energiebilanz der Referenz.
-Bei jedem Push laufen die Tests automatisch (GitHub Actions).
+um genau 4 H; Hess’scher Satz und Entropiebilanz der Reaktionsdaten; Dampfdruck- und
+Wärmekapazitätsmodell gegen Messreihen; Kirchhoff- und van-’t-Hoff-Beziehung; geschlossene Integrale
+gegen numerische Integration; Eindeutigkeit der Temperatur- und der Umsatzsuche; Massenwirkungsgesetz
+im Ergebnis; Wegunabhängigkeit der Enthalpiebilanz (Reaktion bei 298 K und Aufheizen der Produkte
+ergibt dieselbe Wärme). `tools/nachrechnung.py` rechnet alle Systeme für acht Parametersätze mit
+anderem Löser und numerischer Integration nach. Bei jedem Push laufen die Tests automatisch
+(GitHub Actions).
 
 ## Grenzen des Modells
 
-Gleichgewichtsbetrachtung eines kontinuierlichen Flüssigphasenreaktors mit idealer Mischung;
-Δ<sub>r</sub>H und Δ<sub>r</sub>S bei 298 K als temperaturunabhängig angenommen. Nicht enthalten sind
-Kinetik, Nebenreaktionen, Wärmeverluste und die Verdichtung des Wasserstoffs. Für die substituierten
-Systeme sind Wärmekapazitäten geschätzt und die Dampfdrücke bei Prozesstemperatur extrapoliert –
+Gleichgewichtsbetrachtung eines kontinuierlichen Flüssigphasenreaktors mit idealer Mischung. Nicht
+enthalten sind Kinetik, Nebenreaktionen, Wärmeverluste und die Verdichtung des Wasserstoffs.
+
+- Die Wärmekapazität ist nur für 1,4-Butandiol, 1,5-Pentandiol und γ-Butyrolacton über der Temperatur
+  gemessen (Diole bis 80 °C). Die substituierten Diole übernehmen den Verlauf der α,ω-Alkandiole
+  C4–C9, die übrigen Lactone die relative Steigung von γ-Butyrolacton.
+- Für Diole mit sekundärer OH-Gruppe liegt die Wärmekapazität bei 298 K nach Gl. S5 der
+  Arbeitsgruppe vermutlich rund 5 % zu niedrig (Vergleich mit gemessenen Isomeren); das Aufheizen
+  dieser Systeme wird entsprechend leicht unterschätzt.
+- Die Differenz der Wärmekapazitäten von Dampf und Flüssigkeit ist im Dampfdruckmodell konstant
+  (Auswertung der Arbeitsgruppe Verevkin); Dampfdrücke der substituierten Systeme sind bei
+  Prozesstemperatur extrapoliert.
+
 Einzelheiten unter „Methodik“ im Dashboard. Das Dashboard dient der Vorauswahl von Kandidaten,
 nicht der Reaktorauslegung.
 

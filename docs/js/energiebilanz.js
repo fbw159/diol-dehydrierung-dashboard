@@ -4,20 +4,27 @@
  * Reine Funktionen ohne Bezug zur Oberfläche – im Browser als window.ENERGIEBILANZ,
  * in Node über require() (Tests).
  *
- * Bilanzraum: Reaktor im Flüssigphasenbetrieb, kontinuierlich, Zulauf reines Diol (T_Zulauf),
- * Austritt bei Reaktortemperatur T_R im Phasengleichgewicht. Bezug: 1 mol freigesetztes H2.
+ * Bilanzraum: Reaktor im Flüssigphasenbetrieb, kontinuierlich, Zulauf reines Diol (T_Z),
+ * Austritt bei Reaktortemperatur T_R im chemischen und im Phasengleichgewicht.
+ * Bezug: 1 mol freigesetztes H2. Die Energiebilanz ist eine Enthalpiebilanz
+ * (Austritt bei T_R minus Zulauf bei T_Z), aufgeteilt in drei Anteile:
  *
- *   q_Reaktion    = Δ_rH / 2
- *   q_Vorheizen   = [c_p,l(Diol)·(T_R − T_Zulauf) + Δ_fusH (falls Zulauf fest)] · (1 − η) / (2X)
- *   q_Verdampfung = Σ_i x_i·p_i^s(T_R)·Δ_vapH_i(T_R) / p_H2
+ *   q_R = Δ_rH(T_R) / 2                                   Reaktion bei Reaktortemperatur
+ *   q_A = (1 − η) · [∫_{T_Z}^{T_R} c_p,D dT + Δ_fusH] / (2X)   Aufheizen des Zulaufs (ggf. Schmelzen)
+ *   q_V = Σ_i x_i·p_i^s(T_R)·Δ_vapH_i(T_R) / p_H2         Verdampfung in den H2-Strom
+ *
+ * Temperaturabhängigkeit (T0 = 298,15 K, τ = T − T0):
+ *   c_p,l(T)   = c_p,l(T0) + b·τ·(1 − τ/θ)                Flüssigkeiten (ohne θ: linear)
+ *   c_p,H2(T)  = Shomate-Gleichung (NIST)
+ *   Δ_rH(T)    = Δ_rH°(T0) + ∫ Δ_r c_p dT                 Kirchhoff
+ *   Δ_rS(T)    = Δ_rS°(T0) + ∫ Δ_r c_p / T dT
+ *   Δ_vapH(T)  = Δ_vapH(T0) + Δ_l^g c_p·τ                 Kirchhoff, Δ_l^g c_p konstant
+ *   Δ_vapS(T)  = Δ_vapS(T0) + Δ_l^g c_p·ln(T/T0)
  *
  * Gleichgewicht (ideale flüssige Mischung, ideales Gas, p° = 0,1 MPa):
- *   K(T) = exp(−Δ_rH/(R·T) + Δ_rS/R) = x_L/x_D · (p_H2/p°)²,   x_L = X, x_D = 1 − X
+ *   ln K(T) = −[Δ_rH(T) − T·Δ_rS(T)] / (R·T) = ln[X/(1 − X)] + 2·ln(p_H2/p°)
  *   p_H2 = p − X·p_L^s(T) − (1 − X)·p_D^s(T)
- *
- * Dampfdruck (Δ_vapH und Δ_vapS bei 298,15 K, Δ_l^g c_p konstant):
  *   ln(p^s/p°) = −[Δ_vapH(T) − T·Δ_vapS(T)] / (R·T)
- *   Δ_vapH(T) = Δ_vapH(T0) + Δ_l^g c_p·(T − T0),  Δ_vapS(T) = Δ_vapS(T0) + Δ_l^g c_p·ln(T/T0)
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -67,7 +74,73 @@
     return 100 * 2 * (2 * atommassen.H) / molmasse(diol.formel, atommassen);
   }
 
-  /** Verdampfungsenthalpie in J/mol bei T */
+  // ----- Wärmekapazität der Flüssigkeit: c_p(T) = c0 + b·τ − k·τ², k = b/θ -----
+  function cpKoeffizienten(stoff) {
+    const c0 = wert(stoff.cp_l);
+    const b = wert(stoff.cp_b) || 0;
+    const theta = wert(stoff.cp_theta);
+    return { c0, b, k: theta ? b / theta : 0 };
+  }
+
+  /** Wärmekapazität der Flüssigkeit in J/(mol·K) bei T */
+  function cpFluessig(stoff, T) {
+    const { c0, b, k } = cpKoeffizienten(stoff);
+    const tau = T - T0;
+    return c0 + b * tau - k * tau * tau;
+  }
+
+  /** Enthalpieänderung der Flüssigkeit ∫ c_p dT von Ta nach Tb in J/mol */
+  function enthalpieFluessig(stoff, Ta, Tb) {
+    const { c0, b, k } = cpKoeffizienten(stoff);
+    const F = (T) => {
+      const tau = T - T0;
+      return c0 * tau + b * tau * tau / 2 - k * tau * tau * tau / 3;
+    };
+    return F(Tb) - F(Ta);
+  }
+
+  /** Entropieänderung der Flüssigkeit ∫ c_p/T dT von Ta nach Tb in J/(mol·K) */
+  function entropieFluessig(stoff, Ta, Tb) {
+    const { c0, b, k } = cpKoeffizienten(stoff);
+    // c_p als Polynom in T: A + B·T + C·T²
+    const A = c0 - b * T0 - k * T0 * T0;
+    const B = b + 2 * k * T0;
+    const C = -k;
+    return A * Math.log(Tb / Ta) + B * (Tb - Ta) + C * (Tb * Tb - Ta * Ta) / 2;
+  }
+
+  /** Mittlere Wärmekapazität der Flüssigkeit zwischen Ta und Tb in J/(mol·K) */
+  function cpMittel(stoff, Ta, Tb) {
+    return Math.abs(Tb - Ta) < 1e-9 ? cpFluessig(stoff, Ta) : enthalpieFluessig(stoff, Ta, Tb) / (Tb - Ta);
+  }
+
+  // ----- Wasserstoff (ideales Gas), Shomate-Gleichung mit t = T/1000 -----
+  /** Wärmekapazität von H2 in J/(mol·K) */
+  function cpH2(T, sh) {
+    const t = T / 1000;
+    return sh.A + sh.B * t + sh.C * t * t + sh.D * t * t * t + sh.E / (t * t);
+  }
+
+  /** Enthalpieänderung von H2 von Ta nach Tb in J/mol */
+  function enthalpieH2(Ta, Tb, sh) {
+    const F = (T) => {
+      const t = T / 1000;
+      return 1000 * (sh.A * t + sh.B * t * t / 2 + sh.C * t * t * t / 3 + sh.D * t * t * t * t / 4 - sh.E / t);
+    };
+    return F(Tb) - F(Ta);
+  }
+
+  /** Entropieänderung von H2 (bei p°) von Ta nach Tb in J/(mol·K) */
+  function entropieH2(Ta, Tb, sh) {
+    const F = (T) => {
+      const t = T / 1000;
+      return sh.A * Math.log(t) + sh.B * t + sh.C * t * t / 2 + sh.D * t * t * t / 3 - sh.E / (2 * t * t);
+    };
+    return F(Tb) - F(Ta);
+  }
+
+  // ----- Verdampfung -----
+  /** Verdampfungsenthalpie in J/mol bei T (Kirchhoff mit konstantem Δ_l^g c_p) */
   function dvapH(stoff, T) {
     return wert(stoff.dvapH) * 1000 + wert(stoff.dcp) * (T - T0);
   }
@@ -90,22 +163,40 @@
   // ---------------------------------------------------------------------------
   // Reaktion
   // ---------------------------------------------------------------------------
-  /** Δ_rH in J/mol und Δ_rS in J/(mol·K) für die Gesamtreaktion (2 H2) */
+  /** Δ_rH° in J/mol und Δ_rS° in J/(mol·K) bei 298,15 K für die Gesamtreaktion (2 H2) */
   function reaktion(sys, dRHproH2Override) {
     const proH2 = dRHproH2Override != null ? dRHproH2Override : wert(sys.dRH_proH2);
     return { dH: 2 * proH2 * 1000, dS: wert(sys.dRS) };
   }
 
-  /** ln K(T) mit Standardzuständen: reine Flüssigkeiten, H2 als ideales Gas bei p° */
-  function lnK(sys, T, dRHproH2Override) {
-    const r = reaktion(sys, dRHproH2Override);
-    return -r.dH / (R * T) + r.dS / R;
+  /**
+   * Reaktionsgrößen bei der Temperatur T (Kirchhoff):
+   * dH in J/mol, dS und dcp in J/(mol·K), dG = dH − T·dS in J/mol, jeweils für die Gesamtreaktion.
+   * Standardzustände: reine Flüssigkeiten, H2 als ideales Gas bei p°.
+   */
+  function reaktionBeiT(sys, D, L, T, konstanten, dRHproH2Override) {
+    const r0 = reaktion(sys, dRHproH2Override);
+    const sh = konstanten.shomateH2;
+    const dH = r0.dH + enthalpieFluessig(L, T0, T) + 2 * enthalpieH2(T0, T, sh) - enthalpieFluessig(D, T0, T);
+    const dS = r0.dS + entropieFluessig(L, T0, T) + 2 * entropieH2(T0, T, sh) - entropieFluessig(D, T0, T);
+    const dcp = cpFluessig(L, T) + 2 * cpH2(T, sh) - cpFluessig(D, T);
+    return { dH, dS, dcp, dG: dH - T * dS, dH0: r0.dH, dS0: r0.dS };
   }
 
-  /** Gleichgewichtstemperatur (K = 1) in K */
+  /** ln K(T) */
+  function lnK(sys, D, L, T, konstanten, dRHproH2Override) {
+    return -reaktionBeiT(sys, D, L, T, konstanten, dRHproH2Override).dG / (R * T);
+  }
+
+  /** Kennzahl Gleichgewichtstemperatur T_eq = Δ_rH°/Δ_rS° (Werte bei 298,15 K) in K */
   function gleichgewichtstemperatur(sys, dRHproH2Override) {
     const r = reaktion(sys, dRHproH2Override);
     return r.dH / r.dS;
+  }
+
+  /** Temperatur in K, bei der im Modell K = 1 ist (Δ_rG°(T) = 0 mit temperaturabhängigen Δ_rH und Δ_rS) */
+  function temperaturK1(sys, D, L, konstanten, dRHproH2Override) {
+    return bisektion((T) => lnK(sys, D, L, T, konstanten, dRHproH2Override), 150, 1200);
   }
 
   /** Dampfdruck über der Mischung (Raoult) in Pa */
@@ -118,14 +209,20 @@
     return bisektion((T) => Math.log(mischungsdampfdruck(D, L, X, T) / p), 150, 1200);
   }
 
-  /** Reaktortemperatur in K, bei der im Gleichgewicht der Umsatz X erreicht wird */
-  function temperaturFuerUmsatz(sys, D, L, X, p, dRHproH2Override) {
+  /**
+   * Reaktortemperatur in K, bei der im Gleichgewicht der Umsatz X erreicht wird.
+   * Gesucht ist die Nullstelle von
+   *   f(T) = ln K(T) − ln[X/(1 − X)] − 2·ln[p_H2(T)/p°]
+   * zwischen 150 K und der Siedetemperatur der Mischung (dort geht p_H2 gegen null). f steigt monoton:
+   * K wächst mit T (endotherme Reaktion), p_H2 fällt mit T (mehr Dampf).
+   */
+  function temperaturFuerUmsatz(sys, D, L, X, p, konstanten, dRHproH2Override) {
     const Tsiede = siedetemperaturMischung(D, L, X, p);
     const ziel = Math.log(X / (1 - X));
     const f = (T) => {
       const pH2 = p - mischungsdampfdruck(D, L, X, T);
       if (pH2 <= 0) return Infinity;
-      return lnK(sys, T, dRHproH2Override) - ziel - 2 * Math.log(pH2 / P0);
+      return lnK(sys, D, L, T, konstanten, dRHproH2Override) - ziel - 2 * Math.log(pH2 / P0);
     };
     const Tmin = 150;
     if (f(Tmin) > 0) return { T: Tmin, Tsiede, ok: true, untergrenze: true };
@@ -133,12 +230,22 @@
     return { T, Tsiede, ok: true };
   }
 
+  /**
+   * Näherung ohne Dampf (p_H2 = p) und ohne Kirchhoff-Korrektur – geschlossene Lösung, dient nur zur
+   * Darstellung des Rechenwegs und als Plausibilitätskontrolle (die Bisektion braucht keinen Startwert):
+   *   T = Δ_rH° / (Δ_rS° − R·ln[X/(1 − X)·(p/p°)²])
+   */
+  function temperaturOhneDampf(sys, X, p, dRHproH2Override) {
+    const r = reaktion(sys, dRHproH2Override);
+    return r.dH / (r.dS - R * (Math.log(X / (1 - X)) + 2 * Math.log(p / P0)));
+  }
+
   /** Gleichgewichtsumsatz bei vorgegebener Reaktortemperatur T (K) und Druck p (Pa) */
-  function umsatzBeiTemperatur(sys, D, L, T, p, dRHproH2Override) {
+  function umsatzBeiTemperatur(sys, D, L, T, p, konstanten, dRHproH2Override) {
     const pD = dampfdruck(D, T);
     const pL = dampfdruck(L, T);
     if (Math.max(pD, pL) >= p) return { ok: false, grund: 'siedet', pD, pL };
-    const lk = lnK(sys, T, dRHproH2Override);
+    const lk = lnK(sys, D, L, T, konstanten, dRHproH2Override);
     const g = (X) => {
       const pH2 = p - X * pL - (1 - X) * pD;
       return Math.log(X / (1 - X)) + 2 * Math.log(pH2 / P0) - lk;
@@ -153,7 +260,7 @@
   /**
    * Wärmebedarf je mol H2 für ein System.
    * par: { modus: 'umsatz'|'temperatur', X, T (K), p (Pa), Tzulauf (K), eta (0…1) }
-   * optionen: { dRHproH2 (kJ/mol H2, überschreibt die Reaktionsenthalpie) }
+   * optionen: { dRHproH2 (kJ/mol H2 bei 298 K, überschreibt die Reaktionsenthalpie) }
    */
   function bilanz(sys, stoffe, par, konstanten, optionen = {}) {
     const D = stoffe[sys.diol];
@@ -164,16 +271,16 @@
 
     if (par.modus === 'temperatur') {
       T = par.T;
-      const u = umsatzBeiTemperatur(sys, D, L, T, p, optionen.dRHproH2);
+      const u = umsatzBeiTemperatur(sys, D, L, T, p, konstanten, optionen.dRHproH2);
       if (!u.ok) {
         return { ok: false, grund: u.grund, T, pD: u.pD, pL: u.pL,
-          text: `Bei ${(T - 273.15).toFixed(0)} °C und ${(p / 1e5).toFixed(2)} bar siedet die Reaktormischung – kein Flüssigphasenbetrieb möglich.` };
+          text: `Bei ${(T - 273.15).toFixed(0)} °C und ${(p / 1e5).toFixed(2).replace('.', ',')} bar siedet die Reaktormischung – kein Flüssigphasenbetrieb möglich.` };
       }
       X = u.X;
       Tsiede = siedetemperaturMischung(D, L, X, p);
     } else {
       X = par.X;
-      const r = temperaturFuerUmsatz(sys, D, L, X, p, optionen.dRHproH2);
+      const r = temperaturFuerUmsatz(sys, D, L, X, p, konstanten, optionen.dRHproH2);
       T = r.T;
       Tsiede = r.Tsiede;
       if (r.untergrenze) warnungen.push('Gleichgewicht schon unterhalb 150 K erreicht (Rechengrenze).');
@@ -184,12 +291,11 @@
     const pDampf = X * pL + (1 - X) * pD;
     const pH2 = p - pDampf;
     const nH2 = 2 * X; // mol H2 je mol Diol im Zulauf
-    const { dH } = reaktion(sys, optionen.dRHproH2);
+    const rT = reaktionBeiT(sys, D, L, T, konstanten, optionen.dRHproH2);
 
     // Aufheizen des Zulaufs (fühlbar + ggf. Schmelzen)
-    const cpD = wert(D.cp_l);
     const Tz = par.Tzulauf;
-    let fuehlbar = cpD * (T - Tz);
+    let fuehlbar = enthalpieFluessig(D, Tz, T); // J je mol Diol
     if (fuehlbar < 0) {
       warnungen.push('Reaktortemperatur liegt unter der Zulauftemperatur – Vorheizen entfällt.');
       fuehlbar = 0;
@@ -202,11 +308,17 @@
     }
     const eta = Math.min(Math.max(par.eta, 0), 1);
 
+    // Dampf je mol H2 und Verdampfungsenthalpien bei T_R
+    const nL = X * pL / pH2;
+    const nD = (1 - X) * pD / pH2;
+    const hvL = dvapH(L, T);
+    const hvD = dvapH(D, T);
+
     const q = {
-      reaktion: dH / 2 / 1000,
+      reaktion: rT.dH / 2 / 1000,
       vorheizen: fuehlbar * (1 - eta) / nH2 / 1000,
       schmelzen: schmelzen * (1 - eta) / nH2 / 1000,
-      verdampfung: (X * pL * dvapH(L, T) + (1 - X) * pD * dvapH(D, T)) / pH2 / 1000
+      verdampfung: (nL * hvL + nD * hvD) / 1000
     };
     q.gesamt = q.reaktion + q.vorheizen + q.schmelzen + q.verdampfung;
 
@@ -217,7 +329,7 @@
     const kgDampfJeKgH2 = (X * pL * ML + (1 - X) * pD * MD) / pH2 / Mh2;
 
     if (pDampf > 0.5 * p) warnungen.push('Mehr als die Hälfte des Gasraums ist Trägerdampf – Betrieb nahe am Siedepunkt.');
-    if (T > 523.15) warnungen.push('Reaktortemperatur über 250 °C: Die Stoffdaten (298 K) werden weit über ihren Messbereich hinaus extrapoliert.');
+    if (T > 523.15) warnungen.push('Reaktortemperatur über 250 °C: Die Stoffdaten werden weit über ihren Messbereich hinaus extrapoliert.');
     if (Math.max(wert(D.Tm) || 0, wert(L.Tm) || 0) > T) warnungen.push('Reaktortemperatur unter einem Schmelzpunkt.');
 
     return {
@@ -227,17 +339,47 @@
       anteilHeizwert: q.gesamt / konstanten.Hu_H2,
       kWhJeKg: q.gesamt / Mh2 / 3.6,
       molDampfJeH2, kgDampfJeKgH2,
+      // Zwischengrößen für die Darstellung des Rechenwegs
+      detail: {
+        dRH0: rT.dH0, dRS0: rT.dS0,                 // 298,15 K, Gesamtreaktion
+        dRH: rT.dH, dRS: rT.dS, dRG: rT.dG, dRcp: rT.dcp, // bei T_R
+        lnK: -rT.dG / (R * T),
+        Tz, eta,
+        hDiol: fuehlbar,                             // ∫ c_p dT von T_Z bis T_R, J je mol Diol
+        cpDiolTz: cpFluessig(D, Tz), cpDiolTR: cpFluessig(D, T),
+        cpDiolMittel: T > Tz ? fuehlbar / (T - Tz) : cpFluessig(D, T),
+        nDiolJeH2: 1 / nH2,                          // mol Diol im Zulauf je mol H2
+        hSchmelzen: schmelzen,
+        nL, nD, hvL, hvD,                            // mol Dampf je mol H2, J/mol
+        TohneDampf: temperaturOhneDampf(sys, X, p, optionen.dRHproH2)
+      },
       warnungen
     };
   }
 
-  /** Wärmebedarf über der Reaktortemperatur (Modus „feste Temperatur“) */
+  /** Gleichgewichtsumsatz und Wärmebedarf über der Reaktortemperatur (bis zum Sieden der Mischung) */
   function temperaturScan(sys, stoffe, par, konstanten, Tmin, Tmax, schritt = 1) {
     const punkte = [];
     for (let T = Tmin; T <= Tmax + 1e-9; T += schritt) {
       const b = bilanz(sys, stoffe, { ...par, modus: 'temperatur', T }, konstanten);
       if (!b.ok) break;
       punkte.push({ T, X: b.X, q: b.q.gesamt, b });
+    }
+    return punkte;
+  }
+
+  /**
+   * Gleichgewichtsumsatz über der Temperatur beim Druck p: [{T, X}] von Tmin bis Tmax,
+   * endet, sobald die Mischung siedet.
+   */
+  function gleichgewichtskurve(sys, stoffe, p, konstanten, Tmin, Tmax, schritt = 2) {
+    const D = stoffe[sys.diol];
+    const L = stoffe[sys.lacton];
+    const punkte = [];
+    for (let T = Tmin; T <= Tmax + 1e-9; T += schritt) {
+      const u = umsatzBeiTemperatur(sys, D, L, T, p, konstanten);
+      if (!u.ok) break;
+      punkte.push({ T, X: u.X });
     }
     return punkte;
   }
@@ -254,7 +396,7 @@
 
   /**
    * ΔrH-Puffer gegenüber der Referenz in kJ/mol H2:
-   * um wie viel darf Δ_rH des Systems höher sein (positiv) bzw. muss es niedriger sein (negativ),
+   * um wie viel darf Δ_rH° des Systems höher sein (positiv) bzw. muss es niedriger sein (negativ),
    * damit der Gesamtwärmebedarf gleich dem der Referenz ist – bei sonst unveränderten Daten.
    */
   function puffer(sys, ref, stoffe, par, konstanten, spanne = 30) {
@@ -274,8 +416,12 @@
 
   return {
     R, T0, P0, wert, bisektion,
-    molmasse, h2Kapazitaet, dvapH, dvapS, dampfdruck, siedetemperatur,
-    reaktion, lnK, gleichgewichtstemperatur, mischungsdampfdruck, siedetemperaturMischung,
-    temperaturFuerUmsatz, umsatzBeiTemperatur, bilanz, temperaturScan, umsatzScan, puffer
+    molmasse, h2Kapazitaet,
+    cpFluessig, enthalpieFluessig, entropieFluessig, cpMittel, cpH2, enthalpieH2, entropieH2,
+    dvapH, dvapS, dampfdruck, siedetemperatur,
+    reaktion, reaktionBeiT, lnK, gleichgewichtstemperatur, temperaturK1,
+    mischungsdampfdruck, siedetemperaturMischung,
+    temperaturFuerUmsatz, temperaturOhneDampf, umsatzBeiTemperatur,
+    bilanz, temperaturScan, gleichgewichtskurve, umsatzScan, puffer
   };
 });

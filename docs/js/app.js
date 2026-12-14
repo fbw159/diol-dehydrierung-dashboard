@@ -30,6 +30,8 @@
   const K = D.konstanten;
   const w = E.wert;
   const REF = D.systeme.find((s) => s.gruppe === 'referenz');
+  // Reihenfolge überall: aufsteigend nach der Reaktionsenthalpie Δ_rH°(l, 298 K) je mol H2
+  const SYSTEME = [...D.systeme].sort((a, b) => w(a.dRH_proH2) - w(b.dRH_proH2) || D.systeme.indexOf(a) - D.systeme.indexOf(b));
   const QUELLEN_IDS = Object.keys(D.quellen);
   const quellenNr = (id) => QUELLEN_IDS.indexOf(id) + 1;
   const SYSTEM_VON_STOFF = {};
@@ -43,7 +45,7 @@
   // ===========================================================================
   const formate = new Map();
 
-  /** Zahl im deutschen Format mit echtem Minuszeichen */
+  /** Zahl im deutschen Format: Dezimalkomma, echtes Minuszeichen, Tausender mit schmalem Leerzeichen */
   function zahl(x, stellen = 1, vorzeichen = false) {
     if (x == null || !Number.isFinite(x)) return '–';
     const f = 10 ** stellen;
@@ -59,7 +61,7 @@
       });
       formate.set(schluessel, nf);
     }
-    return nf.format(r).replace(/-/g, '−');
+    return nf.format(r).replace(/-/g, '−').replace(/\./g, '\u202f');
   }
   /** ganze Zahlen ohne, sonst mit einer Nachkommastelle */
   const zahlKurz = (x) => zahl(x, Math.abs(x - Math.round(x)) < 1e-9 ? 0 : 1);
@@ -162,7 +164,9 @@
   const GROESSEN = {
     dfH_l: { sym: 'Δ_{f}H°(l)', name: 'Standardbildungsenthalpie, flüssig', einheit: 'kJ/mol' },
     S_l: { sym: 'S°(l)', name: 'Standardentropie, flüssig', einheit: 'J/(mol·K)' },
-    cp_l: { sym: 'c_{p}(l)', name: 'Wärmekapazität, flüssig', einheit: 'J/(mol·K)' },
+    cp_l: { sym: 'c_{p}(l)', name: 'Wärmekapazität, flüssig, bei 298,15 K', einheit: 'J/(mol·K)' },
+    cp_b: { sym: 'b', name: 'Anstieg der Flüssig-Wärmekapazität mit der Temperatur bei 298,15 K (Gl. 11)', einheit: 'J/(mol·K²)', d: 3, zusatz: 'Anstieg von c_{p}(l), Gl. (11)' },
+    cp_theta: { sym: 'θ', name: 'Abflachen des Anstiegs der Flüssig-Wärmekapazität zu hohen Temperaturen (Gl. 11)', einheit: 'K', d: 0, zusatz: 'Abflachen des Anstiegs, Gl. (11)' },
     cp_g: { sym: 'c_{p}(g)', name: 'Wärmekapazität, ideales Gas', einheit: 'J/(mol·K)' },
     dvapH: { sym: 'Δ_{vap}H°', name: 'Verdampfungsenthalpie bei 298,15 K', einheit: 'kJ/mol' },
     dvapS: { sym: 'Δ_{vap}S°', name: 'Verdampfungsentropie bei 298,15 K', einheit: 'J/(mol·K)' },
@@ -170,8 +174,8 @@
     Tm: { sym: 'T_{m}', name: 'Schmelztemperatur', einheit: 'K' },
     dfusH: { sym: 'Δ_{fus}H', name: 'Schmelzenthalpie', einheit: 'kJ/mol' },
     Tb: { sym: 'T_{b}', name: 'Normalsiedetemperatur, gemessen', einheit: 'K' },
-    dRH_proH2: { sym: 'Δ_{r}H°(l)', name: 'Reaktionsenthalpie je mol\u00a0H₂, flüssig', einheit: 'kJ/mol\u00a0H₂' },
-    dRS: { sym: 'Δ_{r}S°(l)', name: 'Reaktionsentropie der Gesamtreaktion, flüssig', einheit: 'J/(mol·K)' },
+    dRH_proH2: { sym: 'Δ_{r}H°(l)', name: 'Reaktionsenthalpie je mol\u00a0H₂, flüssig, bei 298,15 K', einheit: 'kJ/mol\u00a0H₂' },
+    dRS: { sym: 'Δ_{r}S°(l)', name: 'Reaktionsentropie der Gesamtreaktion, flüssig, bei 298,15 K', einheit: 'J/(mol·K)' },
     dRH_g_proH2: { sym: 'Δ_{r}H°(g)', name: 'Reaktionsenthalpie je mol\u00a0H₂, Gasphase', einheit: 'kJ/mol\u00a0H₂' },
     Teq_lit: { sym: 'T_{eq}', name: 'Gleichgewichtstemperatur laut Literatur, flüssig', einheit: 'K', d: 0 },
     Teq_g_lit: { sym: 'T_{eq}(g)', name: 'Gleichgewichtstemperatur laut Literatur, Gasphase', einheit: 'K', d: 0 }
@@ -179,7 +183,7 @@
 
   // Anteile des Wärmebedarfs (Reihenfolge = Stapelreihenfolge; Farben geprüft auf Farbfehlsichtigkeit)
   const KOMPONENTEN = [
-    { id: 'reaktion', name: 'Reaktionsenthalpie', farbe: 'var(--d-reaktion)', wert: (b) => b.q.reaktion },
+    { id: 'reaktion', name: 'Reaktionsenthalpie bei Reaktortemperatur', farbe: 'var(--d-reaktion)', wert: (b) => b.q.reaktion },
     { id: 'aufheizen', name: 'Aufheizen des Zulaufs', farbe: 'var(--d-aufheizen)', wert: (b) => b.q.vorheizen + b.q.schmelzen },
     { id: 'verdampfung', name: 'Verdampfung in den H₂-Strom', farbe: 'var(--d-verdampfung)', wert: (b) => b.q.verdampfung }
   ];
@@ -210,7 +214,7 @@
   // ===========================================================================
   const ANSICHTEN = ['uebersicht', 'kandidaten', 'stoffdaten', 'methodik', 'quellen'];
   const TITEL = { uebersicht: 'Übersicht', kandidaten: 'Kandidaten', stoffdaten: 'Stoffdaten', methodik: 'Methodik', quellen: 'Quellen' };
-  const MIT_PARAMETERN = ['uebersicht', 'kandidaten'];
+  const MIT_PARAMETERN = ['uebersicht', 'kandidaten', 'methodik'];
   const V = D.voreinstellungen;
   const GRENZEN = { X: [50, 99.5], T: [40, 300], p: [0.2, 10], T0: [0, 150], eta: [0, 90] };
 
@@ -227,7 +231,9 @@
     sys: null,                  // ausgewähltes System; null = das beste
     groesse: 'q',               // Verlauf: q | T | dampf
     dampfStoff: 'GBL',          // Stoffdaten: Dampfdruckvergleich
-    sortierung: { spalte: 'q', richtung: 1 }
+    cpStoff: 'BDO',             // Stoffdaten: Vergleich der Wärmekapazität
+    stoffT_C: 150,              // Stoffdaten: Temperatur für die berechneten Stoffwerte
+    sortierung: { spalte: 'dRH', richtung: 1 }
   };
 
   function ausAdresse() {
@@ -254,7 +260,7 @@
   }
 
   const runde = (x, s) => String(Math.round(x * 10 ** s) / 10 ** s);
-  function zuQuery() {
+  function zuQuery(sys = zustand.sys) {
     const q = new URLSearchParams();
     q.set('modus', zustand.modus);
     q.set('X', runde(zustand.X * 100, 1));
@@ -263,11 +269,11 @@
     q.set('T0', runde(zustand.T0_C, 0));
     q.set('eta', runde(zustand.eta * 100, 0));
     q.set('wahl', zustand.auswahl);
-    if (zustand.sys) q.set('sys', zustand.sys);
+    if (sys) q.set('sys', sys);
     if (zustand.groesse !== 'q') q.set('y', zustand.groesse);
     return q.toString();
   }
-  const adresse = (ansicht, ziel) => `#/${ansicht}${ziel ? `/${ziel}` : ''}?${zuQuery()}`;
+  const adresse = (ansicht, ziel, sys) => `#/${ansicht}${ziel ? `/${ziel}` : ''}?${zuQuery(sys)}`;
 
   /** Adresszeile und Reiter-Links an den Zustand anpassen (ohne neuen Verlaufseintrag) */
   function schreibeAdresse() {
@@ -301,6 +307,7 @@
         b: E.bilanz(s, D.stoffe, par, K),
         kap: E.h2Kapazitaet(D.stoffe[s.diol], K.atommassen),
         Teq: E.gleichgewichtstemperatur(s),
+        TK1: E.temperaturK1(s, D.stoffe[s.diol], D.stoffe[s.lacton], K),
         scan: E.umsatzScan(s, D.stoffe, par, K, X_SCAN)
       });
     }
@@ -313,7 +320,8 @@
     return { par, erg, ref };
   }
 
-  const sichtbar = () => D.systeme.filter((s) => zustand.auswahl === 'alle' || s.gruppe !== 'weitere');
+  /** sichtbare Systeme, aufsteigend nach der Reaktionsenthalpie */
+  const sichtbar = () => SYSTEME.filter((s) => zustand.auswahl === 'alle' || s.gruppe !== 'weitere');
 
   /** ausgewähltes System; ohne Wahl das sichtbare System mit dem geringsten Wärmebedarf */
   function gewaehltId() {
@@ -563,18 +571,18 @@
     p.replaceChildren(...teile);
   }
 
-  /** Wärmebedarf je System als gestapelte Balken (HTML) */
+  /** Wärmebedarf je System als gestapelte Balken (HTML), Zeilen aufsteigend nach Δ_rH° */
   function balken(ziel, gew) {
     const vis = sichtbar().map((s) => R.erg.get(s.id));
-    const ok = vis.filter((e) => e.b.ok).sort((a, b) => a.b.q.gesamt - b.b.q.gesamt);
-    const nichtOk = vis.filter((e) => !e.b.ok);
+    const ok = vis.filter((e) => e.b.ok);
     const ref = R.ref;
 
     const legende = el('div', { class: 'legende' },
       KOMPONENTEN.map((k) => el('span', null, el('i', { class: 'rechteck', style: `--c:${k.farbe}` }), k.name)));
     const flaeche = el('div', { class: 'balken' });
     const raster = el('div', { class: 'b-raster', 'aria-hidden': 'true' });
-    flaeche.append(raster);
+    flaeche.append(raster, el('div', { class: 'b-kopf', 'aria-hidden': 'true' },
+      el('span', null, 'System'), el('span', null, mathe('Δ_{r}H°'), el('span', { class: 'lang' }, ' in kJ/mol\u00a0H₂'))));
     ziel.replaceChildren(legende, flaeche);
 
     const breite = raster.clientWidth || 600;
@@ -592,13 +600,17 @@
         el('span', null, `Referenz ${zahl(ref.b.q.gesamt, 1)}`)));
     }
 
-    for (const e of [...ok, ...nichtOk]) {
+    for (const e of vis) {
       const s = e.sys;
+      const dRH = zahl(w(s.dRH_proH2), 1);
       const zeile = el('button', {
-        type: 'button', class: 'b-zeile', 'aria-pressed': String(s.id === gew),
-        'aria-label': e.b.ok ? `${sysVoll(s)}: ${zahl(e.b.q.gesamt, 1)}\u00a0kJ je mol\u00a0H₂` : `${sysVoll(s)}: siedet`,
+        type: 'button', class: 'b-zeile', 'data-fokus': `balken-${s.id}`, 'aria-pressed': String(s.id === gew),
+        'aria-label': `${sysVoll(s)}, Reaktionsenthalpie bei 298 K ${dRH}\u00a0kJ je mol\u00a0H₂: ` +
+          (e.b.ok ? `Wärmebedarf ${zahl(e.b.q.gesamt, 1)}\u00a0kJ je mol\u00a0H₂` : 'siedet'),
         onclick: () => waehle(s.id)
-      }, el('span', { class: 'b-name' }, el('strong', null, sysName(s)), el('span', null, kurzNode(s))));
+      }, el('span', { class: 'b-name' },
+        el('span', { class: 'b-kopfzeile' }, el('strong', null, sysName(s)), el('span', { class: 'b-dRH' }, dRH)),
+        el('span', { class: 'b-kurz' }, kurzNode(s))));
       const spur = el('span', { class: 'b-spur' });
       if (e.b.ok) {
         const teile = KOMPONENTEN.map((k) => ({ k, v: k.wert(e.b) })).filter((t) => (t.v * breite) / achse.max >= 1);
@@ -624,6 +636,15 @@
       el('div', { class: 'b-achsentitel' }, 'Wärmebedarf in kJ je mol\u00a0H₂'));
   }
 
+  /** Aufschlüsselung des Aufheizens: mol Diol je mol H2 × Wärme je mol Diol */
+  function aufheizText(b) {
+    const d = b.detail;
+    if (!(d.hDiol > 0)) return 'Kein Aufheizen: Der Zulauf ist wärmer als der Reaktor.';
+    return `Aufheizen: ${zahl(d.nDiolJeH2, 3)}\u00a0mol Diol je mol\u00a0H₂ × ${zahl(d.hDiol / 1000, 1)}\u00a0kJ/mol ` +
+      `(mittlere Wärmekapazität ${zahl(d.cpDiolMittel, 0)}\u00a0J/(mol·K) über ${zahl(b.T - d.Tz, 0)}\u00a0K)` +
+      (d.eta > 0 ? `, davon ${zahl(d.eta * 100, 0)}\u00a0% zurückgewonnen` : '');
+  }
+
   function tipSystem(e) {
     const s = e.sys;
     if (!e.b.ok) return tipInhalt({ titel: sysVoll(s), texte: [e.b.text] });
@@ -635,6 +656,8 @@
     texte.push(zustand.modus === 'umsatz'
       ? `Reaktortemperatur ${zahl(C(b.T), 0)}\u00a0°C bei ${zahlKurz(b.X * 100)}\u00a0% Umsatz`
       : `Gleichgewichtsumsatz ${zahl(b.X * 100, 1)}\u00a0% bei ${zahl(C(b.T), 0)}\u00a0°C`);
+    texte.push(mathe(`Reaktion: Δ_{r}H° = ${zahl(w(s.dRH_proH2), 1)} bei 298\u00a0K, ${zahl(b.q.reaktion, 1)}\u00a0kJ/mol\u00a0H₂ bei Reaktortemperatur`));
+    texte.push(aufheizText(b));
     if (b.q.schmelzen > 0) texte.push(`Aufheizen enthält ${zahl(b.q.schmelzen, 1)}\u00a0kJ Schmelzwärme.`);
     for (const t of b.warnungen) texte.push(t);
     return tipInhalt({ titel: sysVoll(s), zeilen, texte });
@@ -819,7 +842,7 @@
     const ziel = document.getElementById('profil');
     const e = R.erg.get(gew);
     const s = e.sys;
-    const auswahl = el('select', { 'aria-label': 'System auswählen', onchange: (ev) => waehle(ev.target.value) },
+    const auswahl = el('select', { 'aria-label': 'System auswählen', 'data-fokus': 'profil-system', onchange: (ev) => waehle(ev.target.value) },
       sichtbar().map((x) => el('option', { value: x.id, selected: x.id === gew }, `${sysName(x)}: ${x.kurz}`)));
     const kenn = [];
     const zeile = (dt, ...dd) => kenn.push(el('dt', null, dt), el('dd', null, ...dd));
@@ -831,10 +854,13 @@
       if (zustand.modus === 'umsatz') zeile('Reaktortemperatur', el('strong', null, zahl(C(e.b.T), 0)), '\u00a0°C');
       else zeile('Gleichgewichtsumsatz', el('strong', null, zahl(e.b.X * 100, 1)), '\u00a0%');
       zeile('Dampf im H₂-Strom', el('strong', null, zahl(e.b.kgDampfJeKgH2, 2)), '\u00a0kg/kg\u00a0H₂');
+      zeile('Diol-Zulauf', el('strong', null, zahl(e.b.detail.nDiolJeH2, 3)), '\u00a0mol je mol\u00a0H₂');
+      zeile(mathe('Mittlere c_{p}(l) des Diols'), el('strong', null, zahl(e.b.detail.cpDiolMittel, 0)), '\u00a0J/(mol·K)');
     } else {
       zeile('Betrieb', 'siedet unter diesen Bedingungen');
     }
-    zeile(mathe('Reaktionsenthalpie Δ_{r}H°(l)'), el('strong', null, zahl(w(s.dRH_proH2), 1)), '\u00a0kJ/mol\u00a0H₂');
+    zeile(mathe('Reaktionsenthalpie Δ_{r}H° (298\u00a0K)'), el('strong', null, zahl(w(s.dRH_proH2), 1)), '\u00a0kJ/mol\u00a0H₂');
+    if (e.b.ok) zeile(mathe(`Δ_{r}H bei ${zahl(C(e.b.T), 0)}\u00a0°C`), el('strong', null, zahl(e.b.q.reaktion, 1)), '\u00a0kJ/mol\u00a0H₂');
     zeile(mathe('Gleichgewichtstemperatur T_{eq}'), el('strong', null, zahl(C(e.Teq), 0)), '\u00a0°C', el('span', { class: 'neben' }, ` (${zahl(e.Teq, 0)}\u00a0K)`));
     zeile('H₂-Kapazität', el('strong', null, zahl(e.kap, 2)), '\u00a0Gew.-%');
     if (s.id !== REF.id) zeile([mathe('Δ_{r}H-Puffer'), infoKnopf(PUFFER_INFO)], pufferInhalt(e));
@@ -842,29 +868,33 @@
       el('div', { class: 'tafel-kopf' }, el('h2', { id: 't-profil' }, 'Ausgewähltes System'), auswahl),
       reaktionsZeile(s, 'profil'),
       el('dl', { class: 'kennwerte' }, kenn),
-      el('a', { class: 'mehr', href: adresse('kandidaten', s.id), 'data-nav': `kandidaten/${s.id}` }, 'Datenblatt öffnen'));
+      el('p', { class: 'mehr-zeile' },
+        el('a', { class: 'mehr', href: adresse('kandidaten', s.id), 'data-nav': `kandidaten/${s.id}` }, 'Datenblatt öffnen'),
+        el('a', { class: 'mehr', href: adresse('methodik', 'rechenbeispiel', s.id), 'data-nav': 'methodik/rechenbeispiel', 'data-sys': s.id }, 'Rechenweg mit Zahlen')));
   }
 
-  const GRUPPEN_VERGLEICH = ['Gleichgewicht', 'Wärmebedarf in kJ je mol\u00a0H₂', 'Kennzahlen'];
+  const GRUPPEN_VERGLEICH = ['Reaktion und Gleichgewicht', 'Wärmebedarf in kJ je mol\u00a0H₂', 'Kennzahlen'];
   function spaltenVergleich() {
     const umsatz = zustand.modus === 'umsatz';
     const ok = (f) => (e) => (e.b.ok ? f(e) : null);
     return [
+      { id: 'dRH', gruppe: 0, titel: 'Δ_{r}H°', einheit: 'kJ/mol\u00a0H₂', wert: (e) => w(e.sys.dRH_proH2), d: 1,
+        info: 'Reaktionsenthalpie der flüssigen Phase bei 298 K je mol H₂ (Literatur). Nach dieser Größe sind die Systeme geordnet.' },
       { id: 'Teq', gruppe: 0, titel: 'T_{eq}', einheit: '°C', wert: (e) => C(e.Teq), d: 0,
-        info: 'Gleichgewichtstemperatur Δ_{r}H°/Δ_{r}S°, bei der K = 1 ist.' },
+        info: 'Gleichgewichtstemperatur Δ_{r}H°/Δ_{r}S°, bei der K = 1 ist (Kennzahl mit den Werten bei 298 K).' },
       umsatz
         ? { id: 'TR', gruppe: 0, titel: 'T_{R}', einheit: '°C', wert: ok((e) => C(e.b.T)), d: 0, siedet: true,
           info: 'Reaktortemperatur, bei der das Gleichgewicht den Zielumsatz erreicht.' }
         : { id: 'X', gruppe: 0, titel: 'X', einheit: '%', wert: ok((e) => e.b.X * 100), d: 1, siedet: true,
           info: 'Gleichgewichtsumsatz bei der eingestellten Reaktortemperatur.' },
       { id: 'qR', gruppe: 1, titel: 'Reaktion', wert: ok((e) => KOMPONENTEN[0].wert(e.b)), d: 1,
-        info: 'Reaktionsenthalpie Δ_{r}H°(l) je mol H₂ (Literatur, 298 K).' },
-      { id: 'qA', gruppe: 1, titel: 'Aufheizen', wert: ok((e) => KOMPONENTEN[1].wert(e.b)), d: 1 },
-      { id: 'qV', gruppe: 1, titel: 'Verdampfung', wert: ok((e) => KOMPONENTEN[2].wert(e.b)), d: 1 },
+        info: 'Reaktionsenthalpie bei Reaktortemperatur: Δ_{r}H° plus Kirchhoff-Korrektur mit den Wärmekapazitäten (Gl. 12).' },
+      { id: 'qA', gruppe: 1, titel: 'Aufheizen', wert: ok((e) => KOMPONENTEN[1].wert(e.b)), d: 1,
+        info: 'Aufheizen des Diols vom Zulauf auf Reaktortemperatur mit temperaturabhängiger Wärmekapazität. Je mol H₂ sind 1/(2X) mol Diol aufzuheizen (Gl. 20).' },
+      { id: 'qV', gruppe: 1, titel: 'Verdampfung', wert: ok((e) => KOMPONENTEN[2].wert(e.b)), d: 1,
+        info: 'Verdampfung von Lacton und Diol in den H₂-Strom, mit der Verdampfungsenthalpie bei Reaktortemperatur (Gl. 21).' },
       { id: 'q', gruppe: 1, titel: 'Gesamt', wert: ok((e) => e.b.q.gesamt), d: 1, fett: true },
       { id: 'rel', gruppe: 1, titel: 'zur Referenz', einheit: '%', wert: (e) => (e.relRef != null ? e.relRef * 100 : null), d: 1, vz: true },
-      { id: 'hu', gruppe: 2, titel: 'Heizwert', einheit: '%', wert: ok((e) => e.b.anteilHeizwert * 100), d: 1,
-        info: 'Wärmebedarf bezogen auf den unteren Heizwert von H₂ (241,8 kJ/mol).' },
       { id: 'dampf', gruppe: 2, titel: 'Dampf', einheit: 'kg/kg\u00a0H₂', wert: ok((e) => e.b.kgDampfJeKgH2), d: 2,
         info: 'Masse an Diol und Lacton, die gesättigt mit 1 kg H₂ den Reaktor verlässt und kondensiert werden muss.' },
       { id: 'kap', gruppe: 2, titel: 'H₂-Kapazität', einheit: 'Gew.-%', wert: (e) => e.kap, d: 2,
@@ -915,7 +945,7 @@
       const klassen = [s.id === REF.id ? 'ref' : '', s.id === gew ? 'gewaehlt' : ''].filter(Boolean).join(' ');
       return el('tr', { class: klassen || null },
         el('th', { scope: 'row', class: 'links' },
-          el('button', { type: 'button', class: 'sys-knopf', 'aria-pressed': String(s.id === gew), onclick: () => waehle(s.id) },
+          el('button', { type: 'button', class: 'sys-knopf', 'data-fokus': `tabelle-${s.id}`, 'aria-pressed': String(s.id === gew), onclick: () => waehle(s.id) },
             el('strong', null, sysName(s)), el('span', null, kurzNode(s)))),
         el('td', { class: 'links' }, rChip(s.R)),
         spalten.map((sp) => {
@@ -933,7 +963,8 @@
   function zeichneUebersicht() {
     const gew = gewaehltId();
     ergebnisSatz();
-    document.getElementById('balken-unterzeile').textContent = `${bedingungenText()}; sortiert nach dem Gesamtbedarf`;
+    document.getElementById('balken-unterzeile').replaceChildren(
+      `${bedingungenText()}; geordnet nach der Reaktionsenthalpie `, mathe('Δ_{r}H° (298\u00a0K)'), ', aufsteigend');
     balken(document.getElementById('balken'), gew);
     for (const b of document.querySelectorAll('#verlauf-groesse button')) b.setAttribute('aria-pressed', String(b.dataset.groesse === zustand.groesse));
     verlaufLegende(gew);
@@ -953,21 +984,21 @@
     const wurzel = document.getElementById('kandidaten-liste');
     const refH = zahl(w(REF.dRH_proH2), 1);
     const gruppen = [
-      { id: 'basis', titel: 'Referenz und Stammsystem',
-        text: 'Die Referenz 1,4-Butandiol/γ-Butyrolacton (5-Ring) und das unsubstituierte Stammsystem der Reihe, 1,5-Pentandiol/δ-Valerolacton (6-Ring).',
-        filter: (s) => s.gruppe === 'referenz' || s.gruppe === 'vergleich' },
-      { id: 'shortlist', titel: 'Shortlist',
-        text: `R-substituierte Systeme aus Siewert et al. (Energy & Fuels 2026) mit einer Reaktionsenthalpie unter der Referenz: Δ_{r}H°(l) < ${refH}\u00a0kJ/mol\u00a0H₂.`,
+      { id: 'shortlist', titel: 'Shortlist: Reaktionsenthalpie unter der Referenz',
+        text: `R-substituierte Systeme aus Siewert et al. (Energy & Fuels 2026) mit Δ_{r}H°(l) < ${refH}\u00a0kJ/mol\u00a0H₂, aufsteigend nach der Reaktionsenthalpie.`,
         filter: (s) => s.gruppe === 'shortlist' },
-      { id: 'weitere', titel: 'Weitere Systeme',
-        text: `Ebenfalls in Siewert et al. untersucht, mit einer Reaktionsenthalpie über ${refH}\u00a0kJ/mol\u00a0H₂.`,
-        filter: (s) => s.gruppe === 'weitere' }
+      { id: 'referenz', titel: 'Referenz',
+        text: `1,4-Butandiol/γ-Butyrolacton (5-Ring) mit Δ_{r}H°(l) = ${refH}\u00a0kJ/mol\u00a0H₂.`,
+        filter: (s) => s.gruppe === 'referenz' },
+      { id: 'darueber', titel: 'Reaktionsenthalpie über der Referenz',
+        text: 'Das unsubstituierte Stammsystem R1 (1,5-Pentandiol/δ-Valerolacton, 6-Ring) und die übrigen Systeme aus Siewert et al.',
+        filter: (s) => s.gruppe === 'vergleich' || s.gruppe === 'weitere' }
     ];
     for (const g of gruppen) {
-      const liste = el('div', { class: 'k-liste' }, D.systeme.filter(g.filter).map(kandidatZeile));
+      const liste = el('div', { class: 'k-liste' }, SYSTEME.filter(g.filter).map(kandidatZeile));
       wurzel.append(el('section', { class: 'k-gruppe', 'data-gruppe': g.id, 'aria-label': g.titel }, el('h3', null, g.titel), el('p', null, mathe(g.text)), liste));
     }
-    const weitere = D.systeme.filter((s) => s.gruppe === 'weitere').map((s) => s.nr);
+    const weitere = SYSTEME.filter((s) => s.gruppe === 'weitere').map((s) => s.nr);
     wurzel.append(el('p', { class: 'ausgeblendet', id: 'k-ausgeblendet' },
       `Ausgeblendet: ${aufzaehlung(weitere)} mit einer Reaktionsenthalpie über der Referenz. `,
       el('button', { type: 'button', class: 'link-knopf', onclick: () => setzeParameter({ auswahl: 'alle' }) }, 'Alle Systeme anzeigen')));
@@ -1036,22 +1067,23 @@
       [GROESSEN.dRH_proH2, wertElement(s.dRH_proH2, 'dRH_proH2', s.kurz)],
       [GROESSEN.dRS, wertElement(s.dRS, 'dRS', s.kurz)],
       [{ sym: 'T_{eq}', name: 'berechnet', einheit: 'K' },
-        rechenElement(`${zahl(Teq, 0)}\u00a0K (${zahl(C(Teq), 0)}\u00a0°C)`, mathe('Gleichgewichtstemperatur T_{eq}'), ['T_{eq} = Δ_{r}H°/Δ_{r}S° (Gl. 8)'])]
+        rechenElement(`${zahl(Teq, 0)}\u00a0K (${zahl(C(Teq), 0)}\u00a0°C)`, mathe('Gleichgewichtstemperatur T_{eq}'), ['T_{eq} = Δ_{r}H°/Δ_{r}S° (Gl. 7)'])]
     ];
     if (s.Teq_lit) zeilen.push([{ ...GROESSEN.Teq_lit, name: 'laut Literatur' }, wertElement(s.Teq_lit, 'Teq_lit', s.kurz)]);
     if (s.dRH_g_proH2) zeilen.push([GROESSEN.dRH_g_proH2, wertElement(s.dRH_g_proH2, 'dRH_g_proH2', s.kurz)]);
     if (s.Teq_g_lit) zeilen.push([{ ...GROESSEN.Teq_g_lit, name: 'Gasphase, Literatur' }, wertElement(s.Teq_g_lit, 'Teq_g_lit', s.kurz)]);
     return el('div', { class: 'tabelle-rahmen' }, el('table', { class: 'daten' },
       el('tbody', null, zeilen.map(([g, wertEl]) => el('tr', null,
-        el('th', { scope: 'row' }, mathe(g.sym), el('span', { class: 'einheit' }, g.name)),
+        el('th', { scope: 'row' }, mathe(g.sym), el('span', { class: 'einheit beschreibung' }, g.name)),
         el('td', { class: 'n' }, wertEl),
         el('td', { class: 'neben' }, g.einheit))))));
   }
 
   function stoffVergleichstabelle(Dd, Ld) {
-    const keys = ['dfH_l', 'S_l', 'cp_l', 'cp_g', 'dvapH', 'dvapS', 'dcp', 'Tm', 'dfusH', 'Tb'].filter((k) => Dd[k] || Ld[k]);
+    const keys = ['dfH_l', 'S_l', 'cp_l', 'cp_b', 'cp_theta', 'cp_g', 'dvapH', 'dvapS', 'dcp', 'Tm', 'dfusH', 'Tb'].filter((k) => Dd[k] || Ld[k]);
     const zeilen = keys.map((k) => el('tr', null,
-      el('th', { scope: 'row' }, mathe(GROESSEN[k].sym), el('span', { class: 'einheit' }, GROESSEN[k].einheit)),
+      el('th', { scope: 'row' }, mathe(GROESSEN[k].sym),
+        el('span', { class: 'einheit' }, GROESSEN[k].einheit, GROESSEN[k].zusatz ? ['; ', mathe(GROESSEN[k].zusatz)] : null)),
       el('td', { class: 'n' }, wertElement(Dd[k], k, Dd.name)),
       el('td', { class: 'n' }, wertElement(Ld[k], k, Ld.name))));
     const tb = (st) => E.siedetemperatur(st, 101325);
@@ -1059,10 +1091,6 @@
       el('th', { scope: 'row' }, mathe('T_{b} bei 101,3 kPa'), el('span', { class: 'einheit' }, 'K, berechnet')),
       el('td', { class: 'n' }, siedeElement(Dd, tb(Dd))),
       el('td', { class: 'n' }, siedeElement(Ld, tb(Ld)))));
-    zeilen.push(el('tr', null,
-      el('th', { scope: 'row' }, mathe('p^{s} bei 150 °C'), el('span', { class: 'einheit' }, 'kPa, berechnet')),
-      el('td', { class: 'n' }, dampfdruckElement(Dd)),
-      el('td', { class: 'n' }, dampfdruckElement(Ld))));
     return el('div', { class: 'tabelle-rahmen' }, el('table', { class: 'daten' },
       el('thead', null, el('tr', null,
         el('th', { scope: 'col', class: 'links' }, 'Größe'),
@@ -1072,15 +1100,15 @@
   }
 
   function siedeElement(st, Tb) {
-    const texte = ['Gl. (9)–(11) mit Δ_{vap}H°, Δ_{vap}S° und Δ_{l}^{g}c_{p}'];
+    const texte = ['Gl. (15)–(17) mit Δ_{vap}H°, Δ_{vap}S° und Δ_{l}^{g}c_{p}'];
     if (st.Tb) texte.push(`gemessen: ${zahl(st.Tb.w, 1)}\u00a0K [${st.Tb.q.map(quellenNr).join(', ')}]`);
     return rechenElement(zahl(Tb, 1), [mathe('Normalsiedetemperatur T_{b}'), `, ${st.name}`], texte);
   }
-  function dampfdruckElement(st) {
-    const p = E.dampfdruck(st, 423.15) / 1000;
-    return rechenElement(zahl(p, p < 1 ? 3 : p < 10 ? 2 : 1), [mathe('Dampfdruck p^{s} bei 150 °C'), `, ${st.name}`],
-      ['Gl. (9)–(11); Vergleichsgröße für die Flüchtigkeit im Prozessbereich']);
-  }
+  /** Druck in kPa mit sinnvoller Stellenzahl */
+  const kPaText = (pa) => {
+    const k = pa / 1000;
+    return zahl(k, k < 1 ? 3 : k < 10 ? 2 : 1);
+  };
 
   function energieBlock(e) {
     if (!e.b.ok) return el('p', { class: 'neben' }, e.b.text);
@@ -1103,11 +1131,27 @@
       : [el('dt', null, 'Gleichgewichtsumsatz'), el('dd', null, el('strong', null, zahl(b.X * 100, 1)), '\u00a0%')]);
     dl.push(el('dt', null, 'Dampf im H₂-Strom'), el('dd', null, el('strong', null, zahl(b.kgDampfJeKgH2, 2)), '\u00a0kg/kg\u00a0H₂'));
     if (e.sys.id !== REF.id) dl.push(el('dt', null, mathe('Δ_{r}H-Puffer'), infoKnopf(PUFFER_INFO)), el('dd', null, pufferInhalt(e)));
+    // Stoffwerte bei Reaktortemperatur (ändern sich mit den Prozessparametern)
+    const d = b.detail;
+    const tr = `${zahl(C(b.T), 0)}\u00a0°C`;
+    const dlT = [
+      el('dt', null, mathe('Δ_{r}H')), el('dd', null, el('strong', null, zahl(d.dRH / 2000, 1)), '\u00a0kJ/mol\u00a0H₂',
+        el('span', { class: 'neben' }, ` (298\u00a0K: ${zahl(d.dRH0 / 2000, 1)})`)),
+      el('dt', null, mathe('c_{p}(l) des Diols')), el('dd', null, el('strong', null, zahl(d.cpDiolTR, 0)), '\u00a0J/(mol·K)',
+        el('span', { class: 'neben' }, ` (Mittel ab Zulauf: ${zahl(d.cpDiolMittel, 0)})`)),
+      el('dt', null, 'Diol-Zulauf'), el('dd', null, el('strong', null, zahl(d.nDiolJeH2, 3)), '\u00a0mol je mol\u00a0H₂'),
+      el('dt', null, mathe('Δ_{vap}H Lacton / Diol')), el('dd', null, el('strong', null, `${zahl(d.hvL / 1000, 1)} / ${zahl(d.hvD / 1000, 1)}`), '\u00a0kJ/mol'),
+      el('dt', null, mathe('p^{s} Lacton / Diol')), el('dd', null, el('strong', null, `${kPaText(b.pL)} / ${kPaText(b.pD)}`), '\u00a0kPa')
+    ];
     return el('div', null,
       el('p', { class: 'neben', style: 'font-size:13px;margin:0 0 6px' }, bedingungenText()),
       balkenZeile(b, sysName(e.sys)),
       ref.b.ok && e.sys.id !== REF.id ? balkenZeile(ref.b, 'Referenz') : null,
       el('dl', { class: 'kennwerte', style: 'margin-top:10px' }, dl),
+      el('h4', { style: 'margin-top:16px' }, `Stoffwerte bei Reaktortemperatur (${tr})`),
+      el('dl', { class: 'kennwerte' }, dlT),
+      el('p', { class: 'mehr-zeile' },
+        el('a', { class: 'mehr', href: adresse('methodik', 'rechenbeispiel', e.sys.id), 'data-nav': 'methodik/rechenbeispiel', 'data-sys': e.sys.id }, 'Rechenweg mit Zahlen')),
       b.warnungen.length ? el('ul', { class: 'k-bemerkungen neben', style: 'margin-top:8px' }, b.warnungen.map((t) => el('li', null, t))) : null);
   }
 
@@ -1133,7 +1177,7 @@
       kandidatenGebaut = true;
     }
     const alle = zustand.auswahl === 'alle';
-    document.querySelector('[data-gruppe="weitere"]').hidden = !alle;
+    for (const s of D.systeme) if (s.gruppe === 'weitere') kRefs.get(s.id).det.hidden = !alle;
     document.getElementById('k-ausgeblendet').hidden = alle;
     for (const [id, ref] of kRefs) aktualisiereKandidat(id, ref);
   }
@@ -1142,37 +1186,94 @@
   // 9  Stoffdaten
   // ===========================================================================
   let stoffdatenGebaut = false;
-  const DAMPF_STOFFE = [...new Set(D.messdaten.map((m) => m.stoff))];
   const FORMEN = ['kreis', 'quadrat', 'dreieck', 'raute'];
+  const DAMPF_STOFFE = [...new Set(D.messdaten.map((m) => m.stoff))];
+  const CP_STOFFE = [...new Set(D.messdatenCp.filter((m) => m.stoff).map((m) => m.stoff))];
+  // Stoffe in der Reihenfolge der Systeme (aufsteigend nach Δ_rH°)
+  const STOFFGRUPPEN = [['diol', 'Diole', SYSTEME.map((s) => s.diol)], ['lacton', 'Lactone', SYSTEME.map((s) => s.lacton)]];
 
+  /** Kopfzelle einer Stoffzeile: Name, Kurzname, Formel, CAS, Verweis auf das System */
+  function stoffKopf(id) {
+    const st = D.stoffe[id];
+    const sys = SYSTEM_VON_STOFF[id];
+    return el('th', { scope: 'row', class: 'links' }, el('strong', { class: 'nb' }, st.name),
+      el('span', { class: 'stoff-unterzeile' }, `${st.kurzname}, `, summenformel(st.formel), `, CAS\u00a0${st.cas}, `,
+        el('a', { href: adresse('kandidaten', sys.id), 'data-nav': `kandidaten/${sys.id}` }, sys.id === REF.id ? 'Referenzsystem' : `System\u00a0${sys.nr}`)));
+  }
+
+  /** Tabelle 1: Literatur- und Schätzwerte bei 298,15 K */
   function baueStoffdaten() {
     artLegende(document.getElementById('arten-legende'));
     const t = document.getElementById('stofftabelle');
-    const spalten = ['dfH_l', 'S_l', 'cp_l', 'dvapH', 'dvapS', 'dcp'];
+    const spalten = ['dfH_l', 'S_l', 'cp_l', 'cp_b', 'dvapH', 'dvapS', 'dcp', 'Tm'];
     const kopf = el('tr', null,
       el('th', { scope: 'col', class: 'links' }, 'Stoff'),
       el('th', { scope: 'col' }, el('i', null, 'M'), el('span', { class: 'einheit' }, 'g/mol')),
-      spalten.map((k) => el('th', { scope: 'col' }, mathe(GROESSEN[k].sym), el('span', { class: 'einheit' }, GROESSEN[k].einheit))),
-      el('th', { scope: 'col' }, mathe('T_{b}'), el('span', { class: 'einheit' }, 'K, berechnet')),
-      el('th', { scope: 'col' }, mathe('p^{s}(150 °C)'), el('span', { class: 'einheit' }, 'kPa, berechnet')),
-      el('th', { scope: 'col' }, mathe('T_{m}'), el('span', { class: 'einheit' }, 'K')));
+      spalten.map((k) => el('th', { scope: 'col' }, mathe(GROESSEN[k].sym), el('span', { class: 'einheit' }, GROESSEN[k].einheit))));
     const body = el('tbody');
-    for (const [typ, titel] of [['diol', 'Diole'], ['lacton', 'Lactone']]) {
-      body.append(el('tr', { class: 'zwischen' }, el('th', { colspan: 11, scope: 'rowgroup', class: 'links' }, titel)));
-      for (const [id, st] of Object.entries(D.stoffe).filter(([, x]) => x.typ === typ)) {
-        const sys = SYSTEM_VON_STOFF[id];
+    for (const [, titel, ids] of STOFFGRUPPEN) {
+      body.append(el('tr', { class: 'zwischen' }, el('th', { colspan: spalten.length + 2, scope: 'rowgroup', class: 'links' }, titel)));
+      for (const id of ids) {
+        const st = D.stoffe[id];
         body.append(el('tr', null,
-          el('th', { scope: 'row', class: 'links' }, el('strong', { class: 'nb' }, st.name),
-            el('span', { class: 'stoff-unterzeile' }, `${st.kurzname}, `, summenformel(st.formel), `, CAS\u00a0${st.cas}, `,
-              el('a', { href: adresse('kandidaten', sys.id), 'data-nav': `kandidaten/${sys.id}` }, sys.id === REF.id ? 'Referenzsystem' : `System\u00a0${sys.nr}`))),
+          stoffKopf(id),
           el('td', { class: 'n' }, zahl(E.molmasse(st.formel, K.atommassen), 2)),
-          spalten.map((k) => el('td', { class: 'n' }, wertElement(st[k], k, st.name))),
-          el('td', { class: 'n' }, siedeElement(st, E.siedetemperatur(st, 101325))),
-          el('td', { class: 'n' }, dampfdruckElement(st)),
-          el('td', { class: 'n' }, st.Tm ? wertElement(st.Tm, 'Tm', st.name) : el('span', { class: 'leer' }, '–'))));
+          spalten.map((k) => el('td', { class: 'n' }, wertElement(st[k], k, st.name)))));
       }
     }
-    t.replaceChildren(el('caption', { class: 'visuell-versteckt' }, 'Stoffdaten der Diole und Lactone'), el('thead', null, kopf), body);
+    t.replaceChildren(el('caption', { class: 'visuell-versteckt' }, 'Stoffdaten der Diole und Lactone bei 298,15 K'), el('thead', null, kopf), body);
+
+    const feld = document.getElementById('stoffT-zahl');
+    feld.value = zustand.stoffT_C;
+    const uebernehmen = (streng) => {
+      const v = parseFloat(feld.value);
+      if (!Number.isFinite(v)) return;
+      if (!streng && (v < 0 || v > 300)) return;
+      zustand.stoffT_C = begrenze(v, [0, 300]);
+      if (streng) feld.value = zustand.stoffT_C;
+      stoffTabelleT();
+    };
+    feld.addEventListener('input', () => uebernehmen(false));
+    feld.addEventListener('change', () => uebernehmen(true));
+  }
+
+  /** Tabelle 2: mit den Modellgleichungen berechnete Stoffwerte bei der gewählten Temperatur */
+  function stoffTabelleT() {
+    const T = KV(zustand.stoffT_C);
+    const tText = `${zahlKurz(zustand.stoffT_C)}\u00a0°C`;
+    const kopf = el('tr', null,
+      el('th', { scope: 'col', class: 'links' }, 'Stoff'),
+      el('th', { scope: 'col' }, mathe('c_{p}(l, T)'), el('span', { class: 'einheit' }, 'J/(mol·K)')),
+      el('th', { scope: 'col' }, mathe('c_{p}(l, T) / c_{p}(l, 298\u00a0K)'), el('span', { class: 'einheit' }, '–')),
+      el('th', { scope: 'col' }, mathe('Δ_{vap}H(T)'), el('span', { class: 'einheit' }, 'kJ/mol')),
+      el('th', { scope: 'col' }, mathe('Δ_{vap}H(T) / Δ_{vap}H°'), el('span', { class: 'einheit' }, '–')),
+      el('th', { scope: 'col' }, mathe('p^{s}(T)'), el('span', { class: 'einheit' }, 'kPa')),
+      el('th', { scope: 'col' }, mathe('T_{b} bei 101,3\u00a0kPa'), el('span', { class: 'einheit' }, 'K')));
+    const body = el('tbody');
+    for (const [, titel, ids] of STOFFGRUPPEN) {
+      body.append(el('tr', { class: 'zwischen' }, el('th', { colspan: 7, scope: 'rowgroup', class: 'links' }, titel)));
+      for (const id of ids) {
+        const st = D.stoffe[id];
+        const cp = E.cpFluessig(st, T);
+        const hv = E.dvapH(st, T) / 1000;
+        const ps = E.dampfdruck(st, T);
+        const form = st.cp_theta
+          ? `Gl. (11): c_{p}(l) = ${zahl(w(st.cp_l), 1)} + ${zahl(w(st.cp_b), 3)}·τ·(1 − τ/${zahl(w(st.cp_theta), 0)}\u00a0K) mit τ = T − 298,15\u00a0K`
+          : `Gl. (11) ohne Krümmung: c_{p}(l) = ${zahl(w(st.cp_l), 1)} + ${zahl(w(st.cp_b), 3)}·τ mit τ = T − 298,15\u00a0K`;
+        body.append(el('tr', null,
+          stoffKopf(id),
+          el('td', { class: 'n' }, rechenElement(zahl(cp, 1), [mathe('Wärmekapazität c_{p}(l)'), ` bei ${tText}, ${st.name}`], [form])),
+          el('td', { class: 'n' }, zahl(cp / w(st.cp_l), 2)),
+          el('td', { class: 'n' }, rechenElement(zahl(hv, 1), [mathe('Verdampfungsenthalpie Δ_{vap}H'), ` bei ${tText}, ${st.name}`],
+            [`Gl. (16): ${zahl(w(st.dvapH), 1)} + (${zahl(w(st.dcp), 1)}/1000)·(T − 298,15\u00a0K)`])),
+          el('td', { class: 'n' }, zahl(hv / w(st.dvapH), 2)),
+          el('td', { class: 'n' }, rechenElement(kPaText(ps), [mathe('Dampfdruck p^{s}'), ` bei ${tText}, ${st.name}`],
+            ['Gl. (15)–(17)', ps > 101325 ? 'Über 101,3 kPa: Der Stoff siedet bei dieser Temperatur unter Normaldruck.' : null].filter(Boolean))),
+          el('td', { class: 'n' }, siedeElement(st, E.siedetemperatur(st, 101325)))));
+      }
+    }
+    document.getElementById('stofftabelle-T').replaceChildren(
+      el('caption', { class: 'visuell-versteckt' }, `Berechnete Stoffwerte bei ${tText}`), el('thead', null, kopf), body);
   }
 
   function formSymbol(form, x, y, r) {
@@ -1184,18 +1285,6 @@
     }
   }
 
-  function dampfAuswahl() {
-    document.getElementById('dampf-wahl').replaceChildren(...DAMPF_STOFFE.map((id) =>
-      el('button', {
-        type: 'button', 'aria-pressed': String(id === zustand.dampfStoff),
-        onclick: () => {
-          zustand.dampfStoff = id;
-          dampfAuswahl();
-          dampfDiagramm();
-        }
-      }, D.stoffe[id].kurzname)));
-  }
-
   /** Druck mit drei gültigen Ziffern, unter 1 kPa in Pa */
   function druckText(pa) {
     if (pa < 1000) return `${zahl(pa, pa < 10 ? 2 : pa < 100 ? 1 : 0)}\u00a0Pa`;
@@ -1203,71 +1292,93 @@
     return `${zahl(k, k < 10 ? 2 : k < 100 ? 1 : 0)}\u00a0kPa`;
   }
 
-  function dampfDiagramm() {
-    const ziel = document.getElementById('dampf-diagramm');
-    const st = D.stoffe[zustand.dampfStoff];
-    const saetze = D.messdaten
-      .filter((m) => m.stoff === zustand.dampfStoff)
-      .map((m, i) => ({ m, form: FORMEN[i % FORMEN.length], quelle: D.quellen[m.q[0]] }));
+  /** Umschalter für den Stoff eines Vergleichsdiagramms */
+  function stoffAuswahl(zielId, ids, aktiv, setzen) {
+    document.getElementById(zielId).replaceChildren(...ids.map((id) =>
+      el('button', { type: 'button', 'aria-pressed': String(id === aktiv), onclick: () => setzen(id) }, D.stoffe[id].kurzname)));
+  }
+
+  /**
+   * Vergleich eines Stoffmodells mit Messreihen: oben die Größe über der Temperatur (Modelllinie und
+   * Messpunkte), unten die Abweichung des Modells in Prozent, darunter eine Tabelle je Datensatz.
+   * cfg: { ziel, legende, tabelle, st, saetze, modell(T), skala, yLog, yTitel, groesse, modellName, wertText(y), fuss,
+   *        xBereich: [min, max] in °C (optional; die Modelllinie reicht dann über die Messwerte hinaus), abwMin }
+   */
+  function vergleichsDiagramm(cfg) {
+    const { st } = cfg;
+    const saetze = cfg.saetze.map((m, i) => ({ m, form: FORMEN[i % FORMEN.length], quelle: D.quellen[m.q[0]] }));
     const punkte = [];
     for (const sa of saetze) {
-      for (const [T, p] of sa.m.punkte) {
-        const pm = E.dampfdruck(st, T);
-        punkte.push({ sa, T, p, pm, abw: (pm / p - 1) * 100 });
+      for (const [T, y] of sa.m.punkte) {
+        const ym = cfg.modell(T);
+        punkte.push({ sa, T, y, ym, abw: (ym / y - 1) * 100 });
       }
     }
 
-    // Legende
     const symbol = (form) => {
-      const s = sv('svg', { width: 14, height: 14, viewBox: '0 0 14 14', 'aria-hidden': 'true' });
+      const g = sv('svg', { width: 14, height: 14, viewBox: '0 0 14 14', 'aria-hidden': 'true' });
       const f = formSymbol(form, 7, 7, 4.5);
       f.setAttribute('class', 'mess');
-      s.append(f);
-      return s;
+      g.append(f);
+      return g;
     };
-    document.getElementById('dampf-legende').replaceChildren(el('div', { class: 'legende' },
-      el('span', null, el('i', { class: 'linie', style: '--c:var(--tinte)' }), 'Modell, Gl. (9)–(11)'),
+    cfg.legende.replaceChildren(el('div', { class: 'legende' },
+      el('span', null, el('i', { class: 'linie', style: '--c:var(--tinte)' }), cfg.modellName),
       saetze.map((sa) => el('span', null, symbol(sa.form), `${sa.quelle.kurz} (${sa.m.methode}, ${sa.m.punkte.length} Werte)`))));
 
-    const W = Math.max(320, Math.round(ziel.clientWidth || 800));
+    const W = Math.max(320, Math.round(cfg.ziel.clientWidth || 800));
     const m = { l: 52, r: 16, o: 30, u: 42 };
     const h1 = W < 520 ? 200 : 240;
     const h2 = 130;
     const luecke = 40;
     const H = m.o + h1 + luecke + h2 + m.u;
     const Ts = punkte.map((p) => C(p.T));
-    const ax = schoeneAchse(Math.min(...Ts) - 2, Math.max(...Ts) + 2, W < 520 ? 4 : 8);
+    const xb = cfg.xBereich || [Infinity, -Infinity];
+    const ax = schoeneAchse(Math.min(Math.min(...Ts) - 2, xb[0]), Math.max(Math.max(...Ts) + 2, xb[1]), W < 520 ? 4 : 8);
     const xS = (t) => m.l + ((t - ax.min) / (ax.max - ax.min)) * (W - m.l - m.r);
     const modell = [];
     for (let i = 0; i <= 90; i++) {
       const t = ax.min + ((ax.max - ax.min) * i) / 90;
-      modell.push({ t, p: E.dampfdruck(st, KV(t)) / 1000 });
+      modell.push({ t, y: cfg.modell(KV(t)) * cfg.skala });
     }
-    const alleP = [...punkte.map((p) => p.p / 1000), ...modell.map((x) => x.p)];
-    const lo = Math.floor(Math.log10(Math.min(...alleP)));
-    let hi = Math.ceil(Math.log10(Math.max(...alleP)));
-    if (hi === lo) hi = lo + 1;
-    const yO = (pk) => m.o + h1 - ((Math.log10(pk) - lo) / (hi - lo)) * h1;
-    const dMax = Math.max(2, ...punkte.map((p) => Math.abs(p.abw)));
+    const alleY = [...punkte.map((p) => p.y * cfg.skala), ...modell.map((x) => x.y)];
+    let yO;
+    let yTicks;
+    let yFmt;
+    if (cfg.yLog) {
+      const lo = Math.floor(Math.log10(Math.min(...alleY)));
+      let hi = Math.ceil(Math.log10(Math.max(...alleY)));
+      if (hi === lo) hi = lo + 1;
+      yO = (y) => m.o + h1 - ((Math.log10(y) - lo) / (hi - lo)) * h1;
+      yTicks = [];
+      for (let k = lo; k <= hi; k++) yTicks.push(10 ** k);
+      yFmt = (y) => zahl(y, Math.max(0, -Math.round(Math.log10(y))));
+    } else {
+      const ay = schoeneAchse(Math.min(...alleY), Math.max(...alleY), 5);
+      yO = (y) => m.o + h1 - ((y - ay.min) / (ay.max - ay.min)) * h1;
+      yTicks = ay.ticks;
+      yFmt = (y) => zahl(y, ay.schritt < 1 ? 1 : 0);
+    }
+    const dMax = Math.max(cfg.abwMin || 2, ...punkte.map((p) => Math.abs(p.abw)));
     const ad = schoeneAchse(-dMax, dMax, 4);
     const y0 = m.o + h1 + luecke;
     const yU = (d) => y0 + h2 - ((d - ad.min) / (ad.max - ad.min)) * h2;
 
     const svg = sv('svg', {
       viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img',
-      'aria-label': `Dampfdruck von ${st.name}: Modell und ${punkte.length} Messwerte; darunter die Abweichung des Modells in Prozent. Die Zahlen stehen in der Tabelle darunter.`
+      'aria-label': `${cfg.groesse} von ${st.name}: Modell und ${punkte.length} Vergleichswerte; darunter die Abweichung des Modells in Prozent. Die Zahlen stehen in der Tabelle darunter.`
     });
     // oberes Feld
-    for (let k = lo; k <= hi; k++) {
-      const y = yO(10 ** k);
+    for (const t of yTicks) {
+      const y = yO(t);
       svg.append(
         sv('line', { class: 'gitter', x1: m.l, x2: W - m.r, y1: y, y2: y }),
-        sv('text', { class: 'ax-text', x: m.l - 8, y: y + 4, 'text-anchor': 'end' }, zahl(10 ** k, Math.max(0, -k))));
+        sv('text', { class: 'ax-text', x: m.l - 8, y: y + 4, 'text-anchor': 'end' }, yFmt(t)));
     }
     svg.append(
-      sv('text', { class: 'ax-titel', x: 0, y: m.o - 14 }, 'Dampfdruck in kPa (logarithmisch)'),
+      sv('text', { class: 'ax-titel', x: 0, y: m.o - 14 }, cfg.yTitel),
       sv('line', { class: 'ax-linie', x1: m.l, x2: W - m.r, y1: m.o + h1, y2: m.o + h1 }),
-      sv('path', { class: 'l-modell', d: modell.map((x, i) => `${i ? 'L' : 'M'}${xS(x.t).toFixed(1)},${yO(x.p).toFixed(1)}`).join('') }));
+      sv('path', { class: 'l-modell', d: modell.map((x, i) => `${i ? 'L' : 'M'}${xS(x.t).toFixed(1)},${yO(x.y).toFixed(1)}`).join('') }));
     // unteres Feld
     for (const t of ad.ticks) {
       const y = yU(t);
@@ -1275,7 +1386,7 @@
         sv('line', { class: t === 0 ? 'null-linie' : 'gitter', x1: m.l, x2: W - m.r, y1: y, y2: y }),
         sv('text', { class: 'ax-text', x: m.l - 8, y: y + 4, 'text-anchor': 'end' }, zahl(t, ad.schritt < 1 ? 1 : 0, t !== 0)));
     }
-    svg.append(sv('text', { class: 'ax-titel', x: 0, y: y0 - 14 }, 'Abweichung des Modells von der Messung in %'));
+    svg.append(sv('text', { class: 'ax-titel', x: 0, y: y0 - 14 }, 'Abweichung des Modells vom Vergleichswert in %'));
     for (const t of ax.ticks) {
       if (t < ax.min || t > ax.max) continue;
       svg.append(sv('text', { class: 'ax-text', x: xS(t), y: y0 + h2 + 18, 'text-anchor': 'middle' }, zahl(t, 0)));
@@ -1283,7 +1394,7 @@
     svg.append(sv('text', { class: 'ax-titel', x: m.l + (W - m.l - m.r) / 2, y: H - 4, 'text-anchor': 'middle' }, 'Temperatur in °C'));
     // Messpunkte
     for (const pt of punkte) {
-      pt.oben = formSymbol(pt.sa.form, xS(C(pt.T)), yO(pt.p / 1000), 4);
+      pt.oben = formSymbol(pt.sa.form, xS(C(pt.T)), yO(pt.y * cfg.skala), 4);
       pt.unten = formSymbol(pt.sa.form, xS(C(pt.T)), yU(pt.abw), 4);
       pt.oben.setAttribute('class', 'mess');
       pt.unten.setAttribute('class', 'mess');
@@ -1310,8 +1421,8 @@
         titel: `${pt.sa.quelle.kurz}, ${pt.sa.m.methode}`,
         zeilen: [
           { wert: `${zahl(pt.T, 2)}\u00a0K`, label: `${zahl(C(pt.T), 1)}\u00a0°C` },
-          { wert: druckText(pt.p), label: 'gemessen' },
-          { wert: druckText(pt.pm), label: 'Modell' },
+          { wert: cfg.wertText(pt.y), label: pt.sa.m.methode === 'empfohlene Werte' ? 'empfohlen' : 'gemessen' },
+          { wert: cfg.wertText(pt.ym), label: 'Modell' },
           { wert: `${zahl(pt.abw, 1, true)}\u00a0%`, label: 'Abweichung', hervor: true }
         ]
       }), ev.clientX, ev.clientY);
@@ -1325,7 +1436,7 @@
       let best = null;
       let bd = Infinity;
       for (const pt of punkte) {
-        const d = Math.hypot(xS(C(pt.T)) - sx, (imUnteren ? yU(pt.abw) : yO(pt.p / 1000)) - sy);
+        const d = Math.hypot(xS(C(pt.T)) - sx, (imUnteren ? yU(pt.abw) : yO(pt.y * cfg.skala)) - sy);
         if (d < bd) {
           bd = d;
           best = pt;
@@ -1334,7 +1445,7 @@
       setze(bd <= 24 ? best : null, ev);
     });
     fang.addEventListener('pointerleave', () => setze(null));
-    ziel.replaceChildren(svg);
+    cfg.ziel.replaceChildren(svg);
 
     // Tabelle: Abweichungen je Datensatz (zugleich Tabellenansicht des Diagramms)
     const zeilen = saetze.map((sa) => {
@@ -1348,9 +1459,8 @@
         el('td', { class: 'n' }, zahl(a.reduce((x, y) => x + y, 0) / a.length, 1, true)),
         el('td', { class: 'n' }, `${zahl(Math.min(...a), 1, true)} … ${zahl(Math.max(...a), 1, true)}`));
     });
-    const tbMod = E.siedetemperatur(st, 101325);
-    document.getElementById('dampf-tabelle').replaceChildren(
-      el('caption', { class: 'visuell-versteckt' }, `Abweichung des Dampfdruckmodells für ${st.name}`),
+    cfg.tabelle.replaceChildren(
+      el('caption', { class: 'visuell-versteckt' }, `Abweichung des Modells für ${cfg.groesse} von ${st.name}`),
       el('thead', null, el('tr', null,
         el('th', { scope: 'col', class: 'links' }, 'Quelle'),
         el('th', { scope: 'col', class: 'links' }, 'Methode'),
@@ -1358,11 +1468,42 @@
         el('th', { scope: 'col' }, 'Temperaturbereich', el('span', { class: 'einheit' }, 'K')),
         el('th', { scope: 'col' }, 'Mittlere Abweichung', el('span', { class: 'einheit' }, '%')),
         el('th', { scope: 'col' }, 'Spanne', el('span', { class: 'einheit' }, '%')))),
-      el('tbody', null, zeilen,
-        el('tr', null,
-          el('th', { scope: 'row', class: 'links' }, 'Normalsiedetemperatur'),
-          el('td', { class: 'links', colspan: 5 },
-            `Modell ${zahl(tbMod, 1)}\u00a0K`, st.Tb ? `, gemessen ${zahl(st.Tb.w, 1)}\u00a0K [${st.Tb.q.map(quellenNr).join(', ')}]` : ', kein Messwert hinterlegt'))));
+      el('tbody', null, zeilen, el('tr', null, el('th', { scope: 'row', class: 'links' }, cfg.fuss[0]), el('td', { class: 'links', colspan: 5 }, cfg.fuss[1]))));
+  }
+
+  function dampfDiagramm() {
+    const st = D.stoffe[zustand.dampfStoff];
+    stoffAuswahl('dampf-wahl', DAMPF_STOFFE, zustand.dampfStoff, (id) => {
+      zustand.dampfStoff = id;
+      dampfDiagramm();
+    });
+    const tbMod = E.siedetemperatur(st, 101325);
+    vergleichsDiagramm({
+      ziel: document.getElementById('dampf-diagramm'), legende: document.getElementById('dampf-legende'), tabelle: document.getElementById('dampf-tabelle'),
+      st, saetze: D.messdaten.filter((x) => x.stoff === zustand.dampfStoff),
+      modell: (T) => E.dampfdruck(st, T), skala: 1 / 1000, yLog: true,
+      yTitel: 'Dampfdruck in kPa (logarithmisch)', groesse: 'Dampfdruck', modellName: 'Modell, Gl. (15)–(17)',
+      wertText: druckText,
+      fuss: ['Normalsiedetemperatur', `Modell ${zahl(tbMod, 1)}\u00a0K${st.Tb ? `, gemessen ${zahl(st.Tb.w, 1)}\u00a0K [${st.Tb.q.map(quellenNr).join(', ')}]` : ', kein Messwert hinterlegt'}`]
+    });
+  }
+
+  function cpDiagramm() {
+    const st = D.stoffe[zustand.cpStoff];
+    stoffAuswahl('cp-wahl', CP_STOFFE, zustand.cpStoff, (id) => {
+      zustand.cpStoff = id;
+      cpDiagramm();
+    });
+    const koeff = `c_{p}(l, 298\u00a0K) = ${zahl(w(st.cp_l), 1)}\u00a0J/(mol·K), b = ${zahl(w(st.cp_b), 3)}\u00a0J/(mol·K²), ` +
+      (st.cp_theta ? `θ = ${zahl(w(st.cp_theta), 0)}\u00a0K` : 'ohne Krümmung') + (st.cp_b.anm ? `; b ${st.cp_b.anm}` : '');
+    vergleichsDiagramm({
+      ziel: document.getElementById('cp-diagramm'), legende: document.getElementById('cp-legende'), tabelle: document.getElementById('cp-tabelle'),
+      st, saetze: D.messdatenCp.filter((x) => x.stoff === zustand.cpStoff),
+      modell: (T) => E.cpFluessig(st, T), skala: 1, yLog: false, abwMin: 1, xBereich: [0, 250],
+      yTitel: 'Wärmekapazität der Flüssigkeit in J/(mol·K)', groesse: 'Wärmekapazität', modellName: 'Modell, Gl. (11)',
+      wertText: (y) => `${zahl(y, 1)}\u00a0J/(mol·K)`,
+      fuss: ['Koeffizienten', mathe(koeff)]
+    });
   }
 
   function zeichneStoffdaten() {
@@ -1370,8 +1511,9 @@
       baueStoffdaten();
       stoffdatenGebaut = true;
     }
-    dampfAuswahl();
+    stoffTabelleT();
     dampfDiagramm();
+    cpDiagramm();
   }
 
   // ===========================================================================
@@ -1385,15 +1527,351 @@
       ['mess', 'ausw', 'schaetz', 'rechnung'].map((a) => el('li', null,
         el('i', { class: `art ${a}`, 'aria-hidden': 'true', style: 'margin-right:8px' }), el('strong', null, ART[a]), `: ${ART_TEXT[a]}`))));
     const refH = zahl(w(REF.dRH_proH2), 1);
-    const sl = D.systeme.filter((s) => s.gruppe === 'shortlist').map((s) => s.nr);
-    const weitere = D.systeme.filter((s) => s.gruppe === 'weitere').map((s) => `${s.nr} (${zahl(w(s.dRH_proH2), 1)})`);
+    const sl = SYSTEME.filter((s) => s.gruppe === 'shortlist').map((s) => `${s.nr} (${zahl(w(s.dRH_proH2), 1)})`);
+    const weitere = SYSTEME.filter((s) => s.gruppe === 'weitere').map((s) => `${s.nr} (${zahl(w(s.dRH_proH2), 1)})`);
     document.getElementById('shortlist-text').replaceChildren(mathe(
       `Die Shortlist enthält alle R-substituierten Systeme aus Siewert et al. (Energy & Fuels 2026), deren Reaktionsenthalpie in der flüssigen Phase unter der Referenz BDO/GBL liegt (Δ_{r}H°(l) < ${refH}\u00a0kJ/mol\u00a0H₂): ${aufzaehlung(sl)}. ` +
-      `Das unsubstituierte Stammsystem 1,5-Pentandiol/δ-Valerolacton (R1) dient als Vergleich. Über der Referenz liegen ${aufzaehlung(weitere)}\u00a0kJ/mol\u00a0H₂; sie erscheinen mit „Alle“ in der Parameterleiste.`));
+      `Das unsubstituierte Stammsystem 1,5-Pentandiol/δ-Valerolacton (R1) dient als Vergleich. Über der Referenz liegen ${aufzaehlung(weitere)}\u00a0kJ/mol\u00a0H₂; sie erscheinen mit „Alle“ in der Parameterleiste. Alle Listen und Diagramme sind aufsteigend nach Δ_{r}H° geordnet.`));
     document.getElementById('hinweise').replaceChildren(...D.hinweise.map((h) => el('div', { class: 'hinweis' },
       el('h4', null, mathe(h.titel)),
       el('p', null, mathe(h.text)),
       el('p', { class: 'neben' }, `Quellen: ${h.q.map((q) => `[${quellenNr(q)}] ${D.quellen[q].kurz}`).join('; ')}`))));
+
+    // Spannen über alle Systeme bei den Voreinstellungen
+    const vor = { modus: V.modus, X: V.X, T: KV(V.T_C), p: V.p_bar * 1e5, Tzulauf: KV(V.T0_C), eta: V.eta };
+    const kirchhoff = [];
+    const dTeq = [];
+    for (const sy of D.systeme) {
+      const bil = E.bilanz(sy, D.stoffe, vor, K);
+      if (bil.ok) kirchhoff.push((bil.detail.dRH0 - bil.detail.dRH) / 2000);
+      dTeq.push(E.temperaturK1(sy, D.stoffe[sy.diol], D.stoffe[sy.lacton], K) - E.gleichgewichtstemperatur(sy));
+    }
+    document.getElementById('kirchhoff-spanne').textContent =
+      `Bei den Voreinstellungen (${zahlKurz(V.X * 100)}\u00a0% Umsatz, ${zahlKurz(V.p_bar)}\u00a0bar) liegt die Reaktionsenthalpie bei Reaktortemperatur je nach System um ` +
+      `${zahl(Math.min(...kirchhoff), 1)} bis ${zahl(Math.max(...kirchhoff), 1)}\u00a0kJ je mol\u00a0H₂ unter dem Wert bei 298\u00a0K.`;
+    document.getElementById('teq-abweichung').textContent =
+      `Mit temperaturabhängigen Reaktionsgrößen (Gl. 12 und 13) liegt die Temperatur, bei der K = 1 ist, um ${zahl(Math.min(...dTeq), 1)} bis ${zahl(Math.max(...dTeq), 1)}\u00a0K höher; das Rechenbeispiel nennt beide Werte.`;
+
+    // Einfluss von Dampf und Kirchhoff-Korrektur auf die Reaktortemperatur, Referenz bei den Voreinstellungen
+    const refB = E.bilanz(REF, D.stoffe, vor, K);
+    if (refB.ok) {
+      const zielK = Math.log(V.X / (1 - V.X)) + 2 * Math.log(vor.p / E.P0);
+      const ohneDampf = E.bisektion((T) => E.lnK(REF, D.stoffe[REF.diol], D.stoffe[REF.lacton], T, K) - zielK, 150, 1200);
+      document.getElementById('dampf-effekt').textContent =
+        `Beispiel Referenz bei ${zahlKurz(V.X * 100)}\u00a0% Umsatz und ${zahlKurz(V.p_bar)}\u00a0bar: Gl. (8) ergibt ${zahl(refB.detail.TohneDampf, 1)}\u00a0K. ` +
+        `Mit temperaturabhängigen Reaktionsgrößen, aber ohne Dampf, wären es ${zahl(ohneDampf, 1)}\u00a0K. Der Dampf verdünnt den Wasserstoff und senkt die nötige Temperatur auf ` +
+        `${zahl(refB.T, 1)}\u00a0K (${zahl(C(refB.T), 1)}\u00a0°C).`;
+    }
+
+    // Beispiel zum Bezug auf 1 mol H2 (feste Bedingungen, unabhängig von der Parameterleiste)
+    const par = { modus: 'temperatur', T: KV(130), p: 1e5, Tzulauf: KV(25), eta: 0 };
+    const sysVon = (id) => D.systeme.find((s) => s.id === id);
+    const a = E.bilanz(sysVon('R1'), D.stoffe, par, K);
+    const b = E.bilanz(sysVon('R4'), D.stoffe, par, K);
+    const ziel = document.getElementById('beispiel-umsatz');
+    if (a.ok && b.ok) {
+      ziel.replaceChildren(mathe(
+        `Beispiel bei 130\u00a0°C, 1\u00a0bar und 25\u00a0°C Zulauf: Das Diol von R4 (3-Methyl-1,5-hexandiol) hat die höhere Wärmekapazität als das von R1 (1,5-Pentandiol), im Mittel ${zahl(b.detail.cpDiolMittel, 0)} gegenüber ${zahl(a.detail.cpDiolMittel, 0)}\u00a0J/(mol·K). ` +
+        `Je mol Diol sind das ${zahl(b.detail.hDiol / 1000, 1)} gegenüber ${zahl(a.detail.hDiol / 1000, 1)}\u00a0kJ. R1 erreicht bei dieser Temperatur aber nur ${zahl(a.X * 100, 0)}\u00a0% Umsatz, R4 ${zahl(b.X * 100, 1)}\u00a0%. ` +
+        `Je mol H₂ müssen deshalb bei R1 ${zahl(a.detail.nDiolJeH2, 2)}\u00a0mol Diol aufgeheizt werden, bei R4 nur ${zahl(b.detail.nDiolJeH2, 2)}\u00a0mol: q_{A} = ${zahl(a.q.vorheizen, 1)}\u00a0kJ für R1 und ${zahl(b.q.vorheizen, 1)}\u00a0kJ für R4. ` +
+        'Bei gleichem Umsatz braucht das größere Molekül dagegen stets mehr Aufheizwärme.'));
+    }
+  }
+
+  // ----- Rechenbeispiel mit den Zahlen des ausgewählten Systems -----
+  const rbZeile = (groesse, rechnung, ergebnis) => el('tr', null,
+    el('th', { scope: 'row', class: 'links' }, groesse), el('td', { class: 'links rb-rechnung' }, rechnung), el('td', { class: 'n fett' }, ergebnis));
+  const rbSchritt = (nr, titel, zeilen) => [
+    el('tr', { class: 'zwischen' }, el('th', { colspan: 3, scope: 'rowgroup', class: 'links' }, `Schritt ${nr}: `, titel)),
+    ...zeilen];
+
+  function zeichneRechenbeispiel() {
+    const gew = gewaehltId();
+    const e = R.erg.get(gew);
+    const s = e.sys;
+    const Dd = D.stoffe[s.diol];
+    const L = D.stoffe[s.lacton];
+    document.getElementById('rb-wahl').replaceChildren(
+      el('label', { for: 'rb-system' }, 'System'),
+      el('select', { id: 'rb-system', 'data-fokus': 'rb-system', onchange: (ev) => waehle(ev.target.value) },
+        sichtbar().map((x) => el('option', { value: x.id, selected: x.id === gew }, `${sysName(x)}: ${x.kurz}`))));
+    document.getElementById('rb-bedingungen').textContent =
+      `${sysVoll(s)}; ${bedingungenText()}. Die Werte folgen der Parameterleiste oben.`;
+    const tab = document.getElementById('rb-tabelle');
+    const diagramm = document.getElementById('rb-diagramm');
+    if (!e.b.ok) {
+      tab.replaceChildren(el('tbody', null, el('tr', null, el('td', { class: 'links' }, e.b.text, ' Bitte eine niedrigere Temperatur oder einen höheren Druck einstellen.'))));
+      diagramm.replaceChildren();
+      document.getElementById('rb-legende').replaceChildren();
+      gleichgewichtsTabelle(null);
+      return;
+    }
+    const b = e.b;
+    const d = b.detail;
+    const umsatz = zustand.modus === 'umsatz';
+    const sh = K.shomateH2;
+    const T = b.T;
+    const X = b.X;
+    const kJ = (x, st = 2) => zahl(x / 1000, st);
+    const plus = (x, st = 2) => `${x < 0 ? '−' : '+'} ${zahl(Math.abs(x), st)}`;
+    /** Druck in kPa mit vier gültigen Ziffern, damit sich die Zeilen von Hand nachrechnen lassen */
+    const kPa = (pa) => {
+      const k = pa / 1000;
+      return zahl(k, Math.min(6, Math.max(0, 3 - Math.floor(Math.log10(Math.abs(k))))));
+    };
+    // Der Zielumsatz ist auf drei Stellen genau vorgegeben; ein berechneter Umsatz wird so genau gezeigt,
+    // dass auch 1 − X drei gültige Ziffern hat (sonst ließe sich die Probe nicht nachrechnen)
+    const xStellen = umsatz ? 3 : Math.min(8, Math.max(4, 2 - Math.floor(Math.log10(1 - X))));
+    const xT = zahl(X, xStellen);
+    const restT = zahl(1 - X, xStellen);
+    const verh = X / (1 - X);
+    const TR = `${zahl(T, 2)}\u00a0K`;
+    const dT = T - E.T0;
+    const zeilen = [];
+    let nr = 0;
+    const schritt = (titel, inhalt) => zeilen.push(rbSchritt(++nr, titel, inhalt));
+
+    schritt('Standardreaktionsgrößen bei 298,15\u00a0K', [
+      rbZeile(mathe('Δ_{r}H°'), `2 × ${zahl(d.dRH0 / 2000, 1)}\u00a0kJ/mol\u00a0H₂ (Literaturwert je mol\u00a0H₂)`, `${kJ(d.dRH0)}\u00a0kJ/mol`),
+      rbZeile(mathe('Δ_{r}S°'), s.id === REF.id
+        ? `Gl. (3): ${zahl(w(L.S_l), 1)} + 2 × ${zahl(K.S_H2, 2)} − ${zahl(w(Dd.S_l), 1)}`
+        : 'Literaturwert (Siewert et al. 2026, Tab. 8)', `${zahl(d.dRS0, 2)}\u00a0J/(mol·K)`)
+    ]);
+
+    schritt('Gleichgewichtstemperatur (Kennzahl), Gl. (7)', [
+      rbZeile(mathe('T_{eq} = Δ_{r}H°/Δ_{r}S°'), `${zahl(d.dRH0, 0)}\u00a0J/mol ÷ ${zahl(d.dRS0, 2)}\u00a0J/(mol·K)`, `${zahl(b.Teq, 1)}\u00a0K (${zahl(C(b.Teq), 1)}\u00a0°C)`),
+      rbZeile('K = 1 im Modell', mathe('Nullstelle von Δ_{r}G°(T) mit Δ_{r}H(T) und Δ_{r}S(T) nach Gl. (12) und (13)'), `${zahl(e.TK1, 1)}\u00a0K (${zahl(C(e.TK1), 1)}\u00a0°C)`)
+    ]);
+
+    if (umsatz) {
+      schritt(`Reaktortemperatur für X = ${zahlKurz(X * 100)}\u00a0%, Gl. (8) bis (10)`, [
+        rbZeile('Näherung ohne Dampf, Gl. (8)',
+          `${zahl(d.dRH0, 0)} ÷ (${zahl(d.dRS0, 2)} − 8,314 × ln[${zahl(verh, verh < 100 ? 2 : 0)} × ${zahl(b.p / 1e5, 2)}²])`, `${zahl(d.TohneDampf, 1)}\u00a0K (${zahl(C(d.TohneDampf), 1)}\u00a0°C)`),
+        rbZeile(mathe('T_{R}: Nullstelle von f(T), Gl. (10)'),
+          `Bisektion zwischen 150\u00a0K und der Siedetemperatur der Mischung (${zahl(b.Tsiede, 1)}\u00a0K)`, `${TR} (${zahl(C(T), 1)}\u00a0°C)`)
+      ]);
+    } else {
+      schritt(`Gleichgewichtsumsatz bei ${zahlKurz(C(T))}\u00a0°C, Gl. (10)`, [
+        rbZeile(mathe('T_{R}'), 'vorgegeben', `${TR} (${zahl(C(T), 1)}\u00a0°C)`),
+        rbZeile('X: Nullstelle von Gl. (10)', 'Bisektion zwischen X = 0 und X = 1 bei fester Temperatur', `${zahl(X * 100, 2)}\u00a0%`)
+      ]);
+    }
+
+    // Dampfdruck eines Stoffs: Gl. (16), (17), (15)
+    const dampf = (st, name, index, ps) => {
+      const hv = E.dvapH(st, T);
+      const sv_ = E.dvapS(st, T);
+      const dcp = w(st.dcp);
+      return [
+        rbZeile(mathe(`Δ_{vap}H ${name}, Gl. (16)`), `${zahl(w(st.dvapH), 2)} ${plus(dcp / 1000, 4)} × ${zahl(dT, 2)}`, `${kJ(hv)}\u00a0kJ/mol`),
+        rbZeile(mathe(`Δ_{vap}S ${name}, Gl. (17)`), `${zahl(w(st.dvapS), 2)} ${plus(dcp, 1)} × ln(${zahl(T, 2)} ÷ 298,15)`, `${zahl(sv_, 2)}\u00a0J/(mol·K)`),
+        rbZeile(mathe(`p_{${index}}^{s} ${name}, Gl. (15)`), `100\u00a0kPa × exp(−(${zahl(hv, 0)} − ${zahl(T, 2)} × ${zahl(sv_, 2)}) ÷ (8,314 × ${zahl(T, 2)}))`, `${kPa(ps)}\u00a0kPa`)
+      ];
+    };
+    schritt(mathe(`Dampfdrücke bei T_{R} = ${TR}`), [
+      ...dampf(L, 'Lacton', 'L', b.pL),
+      ...dampf(Dd, 'Diol', 'D', b.pD),
+      rbZeile(mathe('p_{H₂}, Gl. (9)'), `${zahl(b.p / 1000, 1)} − ${xT} × ${kPa(b.pL)} − ${restT} × ${kPa(b.pD)}`, `${kPa(b.pH2)}\u00a0kPa`)
+    ]);
+
+    // Kirchhoff: Erwärmung der Reaktionspartner von 298,15 K auf T_R
+    const hL = E.enthalpieFluessig(L, E.T0, T);
+    const hH = E.enthalpieH2(E.T0, T, sh);
+    const hD = E.enthalpieFluessig(Dd, E.T0, T);
+    const sL = E.entropieFluessig(L, E.T0, T);
+    const sH = E.entropieH2(E.T0, T, sh);
+    const sD = E.entropieFluessig(Dd, E.T0, T);
+    schritt(mathe(`Reaktionsgrößen bei T_{R}, Gl. (4) und (11) bis (14)`), [
+      rbZeile(mathe('c_{p} bei T_{R}: Lacton, H₂, Diol'), 'Gl. (11) und Shomate-Gleichung', `${zahl(E.cpFluessig(L, T), 1)} / ${zahl(E.cpH2(T, sh), 2)} / ${zahl(d.cpDiolTR, 1)}\u00a0J/(mol·K)`),
+      rbZeile(mathe('Δ_{r}c_{p}, Gl. (14)'), `${zahl(E.cpFluessig(L, T), 1)} + 2 × ${zahl(E.cpH2(T, sh), 2)} − ${zahl(d.cpDiolTR, 1)}`, `${zahl(d.dRcp, 1)}\u00a0J/(mol·K)`),
+      rbZeile(mathe('Δ_{r}H(T_{R}), Gl. (12)'),
+        mathe(`${kJ(d.dRH0)} ${plus(hL / 1000)} (Lacton) ${plus(2 * hH / 1000)} (2 H₂) ${plus(-hD / 1000)} (Diol): Enthalpieänderungen von 298,15\u00a0K bis T_{R}`), `${kJ(d.dRH)}\u00a0kJ/mol`),
+      rbZeile(mathe('Δ_{r}S(T_{R}), Gl. (13)'),
+        mathe(`${zahl(d.dRS0, 2)} ${plus(sL)} (Lacton) ${plus(2 * sH)} (2 H₂) ${plus(-sD)} (Diol): Entropieänderungen von 298,15\u00a0K bis T_{R}`), `${zahl(d.dRS, 2)}\u00a0J/(mol·K)`),
+      rbZeile(mathe('Δ_{r}G°(T_{R}), Gl. (4)'), `${kJ(d.dRH)} − ${zahl(T, 2)} × ${zahl(d.dRS, 2)} ÷ 1000`, `${kJ(d.dRG)}\u00a0kJ/mol`),
+      rbZeile('K, Gl. (4)', `exp(${zahl(-d.dRG, 0)} ÷ (8,314 × ${zahl(T, 2)}))`, zahl(Math.exp(d.lnK), Math.exp(d.lnK) < 100 ? 2 : 0))
+    ]);
+
+    const probe = verh * (b.pH2 / 1e5) ** 2;
+    schritt('Probe mit dem Massenwirkungsgesetz, Gl. (6)', [
+      rbZeile(mathe('X/(1 − X) · (p_{H₂}/p°)²'), `${xT} ÷ ${restT} × (${kPa(b.pH2)} ÷ 100)²`, `${zahl(probe, probe < 100 ? 2 : 0)} = K`)
+    ]);
+
+    const eta = d.eta;
+    const aufheizen = [];
+    if (d.hDiol > 0) {
+      aufheizen.push(rbZeile(mathe('Mittlere c_{p}(l) des Diols, Gl. (11)'),
+        mathe(`c_{p} steigt von ${zahl(d.cpDiolTz, 1)} (Zulauf) auf ${zahl(d.cpDiolTR, 1)}\u00a0J/(mol·K) (Reaktor)`), `${zahl(d.cpDiolMittel, 1)}\u00a0J/(mol·K)`));
+      aufheizen.push(rbZeile('Aufheizen je mol Diol', `${zahl(d.cpDiolMittel, 1)}\u00a0J/(mol·K) × (${zahl(T, 2)} − ${zahl(d.Tz, 2)})\u00a0K`, `${kJ(d.hDiol)}\u00a0kJ/mol`));
+    } else {
+      aufheizen.push(rbZeile('Aufheizen je mol Diol', 'entfällt: Der Zulauf ist wärmer als der Reaktor', `0\u00a0kJ/mol`));
+    }
+    if (d.hSchmelzen > 0) aufheizen.push(rbZeile('Schmelzen des Diols', mathe(`Zulauf unter dem Schmelzpunkt (${zahl(C(w(Dd.Tm)), 1)}\u00a0°C): Δ_{fus}H`), `${kJ(d.hSchmelzen)}\u00a0kJ/mol`));
+    aufheizen.push(rbZeile('Diol-Zulauf je mol\u00a0H₂', `1 ÷ (2 × ${xT})`, `${zahl(d.nDiolJeH2, 4)}\u00a0mol`));
+    const qA = b.q.vorheizen + b.q.schmelzen;
+    schritt('Wärmebedarf je mol\u00a0H₂, Gl. (18) bis (21)', [
+      rbZeile(mathe('q_{R}, Gl. (19)'), `${kJ(d.dRH)} ÷ 2`, `${zahl(b.q.reaktion, 2)}\u00a0kJ`),
+      ...aufheizen,
+      rbZeile(mathe('q_{A}, Gl. (20)'),
+        `${eta > 0 ? `(1 − ${zahl(eta, 2)}) × ` : ''}${d.hSchmelzen > 0 ? `(${kJ(d.hDiol)} + ${kJ(d.hSchmelzen)})` : kJ(d.hDiol)} × ${zahl(d.nDiolJeH2, 4)}`, `${zahl(qA, 2)}\u00a0kJ`),
+      rbZeile(mathe('q_{V}, Gl. (21)'),
+        `(${xT} × ${kPa(b.pL)} × ${kJ(d.hvL)} + ${restT} × ${kPa(b.pD)} × ${kJ(d.hvD)}) ÷ ${kPa(b.pH2)}`, `${zahl(b.q.verdampfung, 2)}\u00a0kJ`),
+      rbZeile(mathe('q, Gl. (18)'), `${zahl(b.q.reaktion, 2)} + ${zahl(qA, 2)} + ${zahl(b.q.verdampfung, 2)}`, `${zahl(b.q.gesamt, 2)}\u00a0kJ`),
+      rbZeile('Anteil am Heizwert', `${zahl(b.q.gesamt, 2)} ÷ ${zahl(K.Hu_H2, 2)}`, `${zahl(b.anteilHeizwert * 100, 1)}\u00a0%`)
+    ]);
+
+    tab.replaceChildren(
+      el('caption', { class: 'visuell-versteckt' }, `Rechenweg für ${sysVoll(s)}`),
+      el('thead', null, el('tr', null,
+        el('th', { scope: 'col', class: 'links' }, 'Größe'), el('th', { scope: 'col', class: 'links' }, 'Rechnung'), el('th', { scope: 'col' }, 'Ergebnis'))),
+      el('tbody', null, zeilen));
+    document.getElementById('rb-probe').textContent = String(nr - 1);
+    gleichgewichtsDiagramm(diagramm, e);
+  }
+
+  /** Gleichgewichtsumsatz über der Temperatur: ausgewähltes System und Referenz, mit T_eq und Betriebspunkt */
+  function gleichgewichtsDiagramm(ziel, e) {
+    const s = e.sys;
+    const b = e.b;
+    const p = b.p;
+    const tR = C(b.T);
+    // Beginn auf einem geraden Zehner in °C: rund 70 K unter T_eq, höchstens 10 K unter dem Betriebspunkt
+    const paare = s.id === REF.id ? [s] : [REF, s];
+    const start = Math.max(0, Math.min(
+      ...paare.map((sy) => Math.floor((C(E.gleichgewichtstemperatur(sy)) - 70) / 10) * 10),
+      Math.floor((tR - 10) / 10) * 10));
+    // Ende: sobald der Umsatz 99,9 % übersteigt (mindestens 20 K über dem Betriebspunkt), spätestens am Siedepunkt
+    const kurve = (sy) => {
+      const pk = E.gleichgewichtskurve(sy, D.stoffe, p, K, KV(start), 760, 2).map((pt) => ({ t: Math.round(C(pt.T)), X: pt.X * 100 }));
+      const ende = pk.findIndex((q) => q.X > 99.9 && q.t >= tR + 20);
+      return ende < 0 ? pk : pk.slice(0, ende + 1);
+    };
+    const serien = paare.map((sy) => ({ s: sy, pk: kurve(sy), wahl: sy.id === s.id }));
+
+    document.getElementById('rb-legende').replaceChildren(el('div', { class: 'legende' },
+      el('span', null, el('i', { class: 'linie', style: '--c:var(--marker-tief)' }), `${sysName(s)} (${s.kurz})`),
+      s.id !== REF.id ? el('span', null, el('i', { class: 'linie', style: '--c:var(--tinte-2)' }), 'Referenz BDO/GBL') : null));
+
+    const W = Math.max(320, Math.round(ziel.clientWidth || 720));
+    const H = W < 520 ? 290 : 330;
+    const m = { l: 46, r: 24, o: 46, u: 42 };
+    const alleT = serien.flatMap((se) => se.pk.map((q) => q.t));
+    const ax = schoeneAchse(Math.min(...alleT), Math.max(...alleT, tR + 5), W < 520 ? 5 : 9);
+    const xS = (t) => m.l + ((t - ax.min) / (ax.max - ax.min)) * (W - m.l - m.r);
+    const yS = (X) => H - m.u - (X / 100) * (H - m.o - m.u);
+
+    const svg = sv('svg', {
+      viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', tabindex: '0',
+      'aria-label': `Gleichgewichtsumsatz über der Reaktortemperatur bei ${zahlKurz(p / 1e5)} bar für ${sysVoll(s)}${s.id !== REF.id ? ' und die Referenz' : ''}. ` +
+        `Betriebspunkt: ${zahl(b.X * 100, 1)} % bei ${zahl(tR, 0)} °C. Mit den Pfeiltasten lassen sich einzelne Temperaturen abrufen.`
+    });
+    for (const t of [0, 25, 50, 75, 100]) {
+      svg.append(
+        sv('line', { class: 'gitter', x1: m.l, x2: W - m.r, y1: yS(t), y2: yS(t) }),
+        sv('text', { class: 'ax-text', x: m.l - 8, y: yS(t) + 4, 'text-anchor': 'end' }, String(t)));
+    }
+    svg.append(
+      sv('text', { class: 'ax-titel', x: 0, y: 12 }, 'Gleichgewichtsumsatz X in %'),
+      sv('line', { class: 'ax-linie', x1: m.l, x2: W - m.r, y1: yS(0), y2: yS(0) }));
+    for (const t of ax.ticks) svg.append(sv('text', { class: 'ax-text', x: xS(t), y: H - m.u + 18, 'text-anchor': 'middle' }, zahl(t, 0)));
+    svg.append(sv('text', { class: 'ax-titel', x: m.l + (W - m.l - m.r) / 2, y: H - 4, 'text-anchor': 'middle' }, 'Reaktortemperatur in °C'));
+
+    // Kennlinie T_eq des ausgewählten Systems (K = 1)
+    const teq = C(b.Teq);
+    if (teq > ax.min && teq < ax.max) {
+      const links = xS(teq) > W - m.r - 150;
+      svg.append(
+        sv('line', { class: 'l-leit', x1: xS(teq), x2: xS(teq), y1: yS(100) - 8, y2: yS(0) }),
+        sv('text', { class: 'end-text neben', x: xS(teq) + (links ? -5 : 5), y: yS(100) - 12, 'text-anchor': links ? 'end' : 'start' },
+          'T', sv('tspan', { dy: 3, 'font-size': 9 }, 'eq'), sv('tspan', { dy: -3 }, ` = ${zahl(teq, 0)} °C (K = 1)`)));
+    }
+    const pfad = (pk) => pk.map((q, i) => `${i ? 'L' : 'M'}${xS(q.t).toFixed(1)},${yS(q.X).toFixed(1)}`).join('');
+    for (const se of serien) svg.append(sv('path', { class: se.wahl ? 'l-wahl' : 'l-ref', d: pfad(se.pk) }));
+
+    // Betriebspunkt mit Ablesehilfen zu beiden Achsen
+    const bx = xS(tR);
+    const by = yS(b.X * 100);
+    const rechtsPlatz = W - m.r - bx > 150;
+    svg.append(
+      sv('line', { class: 'l-leit', x1: m.l, x2: bx, y1: by, y2: by }),
+      sv('line', { class: 'l-leit', x1: bx, x2: bx, y1: by, y2: yS(0) }),
+      sv('circle', { class: 'punkt wahl', cx: bx, cy: by, r: 5 }),
+      sv('text', { class: 'end-text halo', x: rechtsPlatz ? bx + 10 : bx - 10, y: by + 20, 'text-anchor': rechtsPlatz ? 'start' : 'end' },
+        `${zahl(b.X * 100, 1)} % bei ${zahl(tR, 0)} °C`));
+
+    // Fadenkreuz auf dem Temperaturraster der ausgewählten Kurve
+    const raster = serien[serien.length - 1].pk;
+    const kreuz = sv('line', { class: 'kreuz', y1: m.o - 8, y2: yS(0), visibility: 'hidden' });
+    const fang = sv('rect', { class: 'fang', x: m.l - 6, y: m.o - 8, width: W - m.l - m.r + 12, height: H - m.o - m.u + 8 });
+    svg.append(kreuz, fang);
+    let index = raster.findIndex((q) => q.t >= tR);
+    if (index < 0) index = raster.length - 1;
+    const zeige = (i, cx, cy) => {
+      index = i;
+      const t = raster[i].t;
+      kreuz.setAttribute('x1', xS(t));
+      kreuz.setAttribute('x2', xS(t));
+      kreuz.setAttribute('visibility', 'visible');
+      const zeilen = serien.map((se) => ({ se, q: se.pk.find((x) => x.t === t) })).filter((z) => z.q).reverse().map(({ se, q }) => ({
+        wert: `${zahl(q.X, q.X > 99 || q.X < 1 ? 2 : 1)}\u00a0%`, label: se.wahl ? sysName(se.s) : 'Referenz',
+        farbe: se.wahl ? 'var(--marker-tief)' : 'var(--tinte-2)', hervor: se.wahl
+      }));
+      tipAnker = svg;
+      tipZeigen(tipInhalt({ titel: `${zahl(t, 0)}\u00a0°C, Gleichgewichtsumsatz`, zeilen }), cx, cy);
+    };
+    const verberge = () => {
+      kreuz.setAttribute('visibility', 'hidden');
+      tipVerbergen();
+    };
+    fang.addEventListener('pointermove', (ev) => {
+      const r = svg.getBoundingClientRect();
+      const sx = (ev.clientX - r.left) * (W / r.width);
+      let best = 0;
+      raster.forEach((q, i) => {
+        if (Math.abs(xS(q.t) - sx) < Math.abs(xS(raster[best].t) - sx)) best = i;
+      });
+      zeige(best, ev.clientX, ev.clientY);
+    });
+    fang.addEventListener('pointerleave', verberge);
+    const amKreuz = (i) => {
+      const r = svg.getBoundingClientRect();
+      return [r.left + (xS(raster[i].t) * r.width) / W, r.top + (m.o * r.height) / H];
+    };
+    svg.addEventListener('focus', () => zeige(index, ...amKreuz(index)));
+    svg.addEventListener('blur', verberge);
+    svg.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        const neu = begrenze(index + (ev.key === 'ArrowLeft' ? -1 : 1) * (ev.shiftKey ? 5 : 1), [0, raster.length - 1]);
+        zeige(neu, ...amKreuz(neu));
+      } else if (ev.key === 'Escape') verberge();
+    });
+    ziel.replaceChildren(svg);
+    gleichgewichtsTabelle(serien);
+  }
+
+  /** Tabellenansicht der Gleichgewichtskurve in 10-K-Schritten (nur bei geöffnetem Aufklapper) */
+  let gleichgewichtsSerien = null;
+  function gleichgewichtsTabelle(serien) {
+    if (serien !== undefined) gleichgewichtsSerien = serien;
+    const det = document.getElementById('rb-tabellenansicht');
+    const box = det.querySelector('.tabelle-rahmen');
+    if (!det.open || !gleichgewichtsSerien) {
+      box.replaceChildren();
+      return;
+    }
+    const ser = [...gleichgewichtsSerien].reverse(); // ausgewähltes System zuerst
+    const temperaturen = [...new Set(ser.flatMap((se) => se.pk.map((q) => q.t)))].filter((t) => t % 10 === 0).sort((x, y) => x - y);
+    box.replaceChildren(el('table', { class: 'daten' },
+      el('caption', { class: 'visuell-versteckt' }, 'Gleichgewichtsumsatz in Prozent über der Reaktortemperatur'),
+      el('thead', null, el('tr', null, el('th', { scope: 'col' }, 'T in °C'),
+        ser.map((se) => el('th', { scope: 'col' }, se.wahl ? sysName(se.s) : 'Referenz', el('span', { class: 'einheit' }, 'X in %'))))),
+      el('tbody', null, temperaturen.map((t) => el('tr', null,
+        el('th', { scope: 'row', class: 'n' }, zahl(t, 0)),
+        ser.map((se) => {
+          const q = se.pk.find((x) => x.t === t);
+          return el('td', { class: 'n' }, q ? zahl(q.X, q.X > 99 || q.X < 1 ? 2 : 1) : '–');
+        }))))));
   }
 
   /** „R1, R2, R3, R5“ → „R1–R3, R5“ */
@@ -1430,6 +1908,9 @@
       for (const [k, x] of Object.entries(s)) if (istWert(x) && x.q.includes(id)) dazu(GROESSEN[k].sym, sysName(s));
     }
     for (const m of D.messdaten) if (m.q.includes(id)) dazu('Dampfdruck-Messwerte', `${D.stoffe[m.stoff].kurzname} (${m.punkte.length})`);
+    for (const m of D.messdatenCp) {
+      if (m.q.includes(id)) dazu(m.methode === 'empfohlene Werte' ? 'Wärmekapazität über der Temperatur, empfohlene Werte' : 'Wärmekapazität über der Temperatur, Messwerte', `${m.name} (${m.punkte.length})`);
+    }
     const kurz = [];
     const lang = [];
     for (const [label, namen] of proGroesse) {
@@ -1493,6 +1974,7 @@
           baueMethodik();
           methodikGebaut = true;
         }
+        zeichneRechenbeispiel();
         break;
       case 'quellen':
         if (!quellenGebaut) {
@@ -1512,10 +1994,16 @@
     });
   }
 
+  /** System auswählen. Die Ansicht wird neu gezeichnet; der Tastaturfokus bleibt auf dem auslösenden Element. */
   function waehle(id) {
+    const fokus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fokus : null;
     zustand.sys = id;
     schreibeAdresse();
     zeichne();
+    if (fokus) {
+      const e = document.querySelector(`[data-fokus="${fokus}"]`);
+      if (e && e !== document.activeElement) e.focus({ preventScroll: true });
+    }
   }
 
   function setzeParameter(teil, ohneAbgleich) {
@@ -1632,6 +2120,7 @@
       });
     }
     document.getElementById('verlauf-tabelle').addEventListener('toggle', () => verlaufTabelle(gewaehltId()));
+    document.getElementById('rb-tabellenansicht').addEventListener('toggle', () => gleichgewichtsTabelle());
   }
 
   let scrollZumZiel = false;
@@ -1672,6 +2161,9 @@
       det.open = true;
       det.scrollIntoView({ block: 'start' });
       det.querySelector('summary').focus({ preventScroll: true });
+    } else if (zustand.ansicht === 'methodik') {
+      const ziel = document.getElementById(zustand.ziel);
+      if (ziel && ziel.closest('#ansicht-methodik')) ziel.scrollIntoView({ block: 'start' });
     } else if (zustand.ansicht === 'quellen') {
       const li = document.getElementById(`q-${zustand.ziel}`);
       if (!li) return;
@@ -1692,7 +2184,13 @@
       if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
       ev.preventDefault();
       const [ansicht, ziel] = a.dataset.nav.split('/');
-      location.hash = adresse(ansicht, ziel);
+      if (a.dataset.sys) zustand.sys = a.dataset.sys;
+      const neu = adresse(ansicht, ziel);
+      if (location.hash === neu) {
+        // gleiche Adresse (z. B. derselbe Sprunglink noch einmal): nur zum Ziel springen
+        zustand.ziel = ziel || null;
+        springeZuZiel();
+      } else location.hash = neu;
     });
     window.addEventListener('hashchange', navigiere);
     let zeitgeber = null;

@@ -118,8 +118,9 @@ h2 { font-size: 23px; }
 h3 { font-size: 18px; }
 p { margin: 0 0 0.8em; }
 sub, sup { font-size: 0.72em; line-height: 0; }
-/* gestapelte Hoch- und Tiefstellung, z. B. Δ_l^g c_p */
-.ss { display: inline-flex; flex-direction: column; vertical-align: -0.42em; font-size: 0.68em; line-height: 1.02; margin: 0 0.06em; text-align: left; }
+/* gestapelte Hoch- und Tiefstellung, z. B. Δ_l^g c_p: zwei Zeilen in einem Inline-Block. Dessen Grundlinie
+   ist die der unteren Zeile – sie wird als Index abgesenkt, die obere steht damit als Hochzahl. */
+.ss { display: inline-block; vertical-align: -0.4em; font-size: 0.68em; line-height: 1.05; margin: 0 0.06em; text-align: left; white-space: nowrap; }
 .ss > span { display: block; }
 a { color: inherit; text-decoration-color: var(--achse); text-underline-offset: 2px; }
 a:hover { text-decoration-color: currentColor; }
@@ -206,7 +207,8 @@ main { padding-bottom: 48px; }
   min-width: 0;
 }
 .tafel-kopf { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 18px; margin-bottom: 12px; }
-.tafel-kopf p { margin: 3px 0 0; font-size: 14px; color: var(--tinte-2); }
+.tafel-kopf > div:first-child { flex: 1 1 380px; min-width: 0; }
+.tafel-kopf p { margin: 3px 0 0; font-size: 14px; color: var(--tinte-2); max-width: 100ch; }
 .fussnote { margin: 12px 0 0; font-size: 13px; color: var(--tinte-2); max-width: 100ch; }
 .zweispaltig { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: 22px; align-items: start; }
 
@@ -260,6 +262,11 @@ main { padding-bottom: 48px; }
 
 /* ---------------------------------------------------------------- Balkendiagramm */
 .balken { position: relative; padding-top: 24px; }
+/* Kopfzeile über den Zeilenbeschriftungen: System links, Δ_rH° rechts */
+.b-kopf {
+  position: absolute; top: 0; left: 0; width: var(--lb); padding: 0 7px; display: flex; justify-content: space-between; gap: 8px;
+  font-size: 12px; line-height: 16px; color: var(--tinte-2); white-space: nowrap;
+}
 .b-raster { position: absolute; top: 0; bottom: 0; left: calc(var(--lb) + 14px); right: 0; pointer-events: none; }
 .b-gitter { position: absolute; top: 22px; bottom: 0; width: 1px; background: var(--linie); }
 .b-ref { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px solid var(--tinte-2); }
@@ -269,13 +276,14 @@ main { padding-bottom: 48px; }
   position: relative; display: grid; grid-template-columns: var(--lb) minmax(0, 1fr); column-gap: 14px; align-items: center;
   width: 100%; min-height: 44px; padding: 3px 0; border: 0; background: none; text-align: left; cursor: pointer;
 }
-.b-name { display: grid; line-height: 1.25; padding: 3px 7px; border-radius: 4px; justify-self: start; max-width: 100%; }
+.b-name { display: grid; line-height: 1.25; padding: 3px 7px; border-radius: 4px; min-width: 0; }
+.b-kopfzeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .b-name strong { font-size: 14px; font-weight: 600; }
-.b-name span { font-size: 12.5px; color: var(--tinte-2); }
-.b-name span .nb { font-size: inherit; color: inherit; }
+.b-dRH { font-size: 13px; font-variant-numeric: tabular-nums; }
+.b-kurz { font-size: 12.5px; color: var(--tinte-2); }
 .b-zeile:hover .b-name { background: var(--flaeche-2); }
 .b-zeile[aria-pressed='true'] .b-name { background: var(--marker); }
-.b-zeile[aria-pressed='true'] .b-name span { color: var(--tinte); }
+.b-zeile[aria-pressed='true'] .b-kurz { color: var(--tinte); }
 .b-spur { position: relative; height: 18px; }
 .b-seg { position: absolute; top: 0; height: 18px; }
 .b-seg.ende { border-radius: 0 4px 4px 0; }
@@ -304,6 +312,7 @@ main { padding-bottom: 48px; }
 .l-leit { stroke: var(--tinte-3); stroke-width: 1; }
 .end-text { font-size: 12.5px; fill: var(--tinte); font-family: var(--sans); }
 .end-text.neben { fill: var(--tinte-2); }
+.end-text.halo { paint-order: stroke; stroke: var(--flaeche); stroke-width: 4px; stroke-linejoin: round; }
 .kreuz { stroke: var(--tinte-2); stroke-width: 1; shape-rendering: crispEdges; }
 .punkt { stroke: var(--flaeche); stroke-width: 2; }
 .punkt.wahl { fill: var(--marker-tief); }
@@ -319,19 +328,21 @@ details.tabellenansicht .tabelle-rahmen { margin-top: 8px; max-height: 340px; }
 
 /* ---------------------------------------------------------------- Ausgewähltes System */
 .profil .tafel-kopf { align-items: center; }
-.profil select {
+.profil select, #rb-wahl select {
   font: inherit; font-size: 14px; padding: 4px 6px; max-width: 100%;
   color: var(--tinte); background: var(--flaeche); border: 1px solid var(--achse); border-radius: 6px;
 }
 .profil .reaktion { justify-content: center; margin: 4px 0 12px; }
 .profil { --skala: 0.72; }
 .profil .reaktion .h2 { font-size: 18px; }
-.kennwerte { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 14px; }
+/* Die Wertespalte behält mindestens die Breite ihres längsten untrennbaren Werts; lange Bezeichnungen brechen um. */
+.kennwerte { display: grid; grid-template-columns: auto minmax(min-content, 1fr); gap: 6px 16px; margin: 0; font-size: 14px; }
 .kennwerte dt { color: var(--tinte-2); }
 .kennwerte dd { margin: 0; text-align: right; }
 .kennwerte dd strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .kennwerte dd .neben { font-size: 13px; }
-.mehr { display: inline-block; margin-top: 14px; font-weight: 600; }
+.mehr { display: inline-block; font-weight: 600; }
+.mehr-zeile { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 14px 0 0; }
 
 /* ---------------------------------------------------------------- Tabellen */
 .tabelle-rahmen { position: relative; overflow: auto; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--radius); }
@@ -339,6 +350,7 @@ table.daten { border-collapse: separate; border-spacing: 0; width: 100%; font-si
 table.daten th, table.daten td { padding: 7px 9px; border-bottom: 1px solid var(--linie); vertical-align: top; }
 table.daten .kopfzeile { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 table.daten .einheit { white-space: nowrap; }
+table.daten .einheit.beschreibung { white-space: normal; }
 table.daten tbody tr:last-child > * { border-bottom: 0; }
 table.daten thead th {
   background: var(--flaeche-2); font-weight: 600; text-align: right; vertical-align: bottom; line-height: 1.3; font-size: 12.5px;
@@ -354,9 +366,9 @@ table.daten tbody tr:hover > * { background: var(--flaeche-2); }
 table.daten tr.ref > * { background: var(--flaeche-2); }
 table.daten tr.gewaehlt > * { background: var(--marker); }
 table.daten tbody th { text-align: left; font-weight: 400; }
-#stofftabelle { font-size: 12.5px; }
-#stofftabelle th, #stofftabelle td { padding: 6px 7px; }
-#stofftabelle tbody th { max-width: 230px; }
+table.stofftabelle { font-size: 12.5px; }
+table.stofftabelle th, table.stofftabelle td { padding: 6px 7px; }
+table.stofftabelle tbody th { max-width: 330px; }
 .stoff-unterzeile { display: block; font-size: 12px; color: var(--tinte-2); font-weight: 400; }
 table.daten tr.zwischen th { background: var(--flaeche); font-family: var(--serif); font-size: 15px; font-weight: 600; padding-top: 14px; }
 th button.sortieren { border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; font-weight: 600; }
@@ -433,7 +445,18 @@ details[open] > summary .chevron { transform: rotate(225deg); margin-top: 4px; }
 
 /* ---------------------------------------------------------------- Methodik & Quellen */
 .text { max-width: 80ch; }
-.text h3 { margin: 26px 0 8px; }
+.text h3 { margin: 26px 0 8px; scroll-margin-top: 110px; }
+#rechenbeispiel { scroll-margin-top: 104px; }
+/* Sprungmarken am Anfang der Methodik */
+.inhalt { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 14px; font-size: 14px; }
+.inhalt a { color: var(--tinte-2); white-space: nowrap; }
+.inhalt a:hover { color: var(--tinte); }
+/* Rechenbeispiel */
+#rb-tabelle td.rb-rechnung { color: var(--tinte-2); font-variant-numeric: tabular-nums; }
+#rb-tabelle tbody th { white-space: nowrap; }
+.tafel-zwischen { margin: 26px 0 4px; }
+.tafel-text { margin: 0 0 12px; font-size: 14px; color: var(--tinte-2); max-width: 100ch; }
+.k-blatt h4 + .kennwerte { margin-top: 0; }
 .text ul { padding-left: 20px; }
 .text li + li { margin-top: 4px; }
 .formel {
@@ -490,7 +513,13 @@ details[open] > summary .chevron { transform: rotate(225deg); margin-top: 4px; }
 @media (max-width: 720px) {
   :root { --lb: 132px; }
   .b-name { padding: 3px 4px; }
-  .b-name span { font-size: 11.5px; }
+  .b-kopf { padding: 0 4px; }
+  .b-kopf .lang { display: none; }
+  .b-kurz { font-size: 11.5px; }
+  #rb-tabelle tbody th { white-space: normal; }
+  /* Begriffe untereinander statt nebeneinander: Die Erklärung bekäme sonst zu wenig Breite */
+  .text dl.begriffe { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
+  .text dl.begriffe dd + dt { margin-top: 10px; }
   .rahmen { padding: 0 16px; }
   h1 { font-size: 28px; }
   .ergebnis { font-size: 19px; }
