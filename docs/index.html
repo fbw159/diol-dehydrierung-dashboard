@@ -94,6 +94,10 @@
         <div>
           <h2 class="vorspann">Wärmebedarf der Dehydrierung von Diol/Lacton-Paaren im Vergleich zu <span class="nb">1,4-Butandiol/γ-Butyrolacton</span></h2>
           <p class="ergebnis" id="ergebnis"></p>
+          <p class="vortrag" id="vortrag" hidden>
+            <a class="knopf" id="vortrag-link" download><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.6 7.3 8 10.7l3.4-3.4M3 13.5h10"/></svg>Kurzvortrag herunterladen</a>
+            <span class="neben" id="vortrag-info"></span>
+          </p>
         </div>
         <figure class="schema" id="schema"></figure>
       </div>
@@ -394,6 +398,7 @@
   <footer class="fuss">
     <div class="rahmen">
       <p>Datenstand <span id="stand"></span>. Modellrechnung zur Vorauswahl von Kandidaten, keine Reaktorauslegung.</p>
+      <p id="vortrag-fuss" hidden>Kurzvortrag zum Projekt: <a id="vortrag-fuss-link" download></a><span id="vortrag-fuss-info"></span></p>
       <p>Daten: docs/js/daten.js, Rechenkern: docs/js/energiebilanz.js, Prüfungen: npm test. Strukturformeln mit RDKit erzeugt; Schriften Sofia Sans und STIX Two (SIL Open Font License).</p>
     </div>
   </footer>
@@ -404,6 +409,7 @@
   <script src="js/daten.js"></script>
   <script src="js/energiebilanz.js"></script>
   <script src="js/strukturen.js"></script>
+  <script src="vortrag/vortrag.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

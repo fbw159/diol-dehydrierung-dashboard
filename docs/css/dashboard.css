@@ -251,6 +251,8 @@ select { max-width: 100%; padding-right: 4px; }
   border: 1px solid var(--achse); border-radius: 7px; background: var(--flaeche); cursor: pointer;
 }
 .knopf:hover { border-color: var(--tinte-2); }
+a.knopf { text-decoration: none; }
+.knopf svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .knopf .chevron { margin-top: -4px; }
 .knopf[aria-expanded='true'] .chevron { transform: rotate(225deg); margin-top: 4px; }
 
@@ -364,6 +366,10 @@ table.daten td .wert sup.zit { min-width: 25px; text-align: left; }
 .vorspann { font: 500 15.5px/1.4 var(--sans); color: var(--tinte-2); margin: 0 0 9px; }
 .ergebnis { font-family: var(--serif); font-size: clamp(19px, 0.8vw + 12.5px, 24px); line-height: 1.42; margin: 0; max-width: 54ch; }
 .ergebnis strong { font-weight: 600; }
+/* Download des Kurzvortrags unter dem Ergebnis */
+.vortrag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 18px 0 0; font-size: 14.5px; line-height: 1.4; }
+.vortrag .knopf { height: 32px; font-weight: 650; }
+.vortrag .neben { flex: 1 1 260px; min-width: 0; }
 .schema { margin: 0; --skala: 0.95; }
 .schema > figcaption { font-size: 14px; line-height: 1.45; color: var(--tinte-2); max-width: 60ch; margin-top: 2px; }
 .schema .reaktion figcaption { white-space: nowrap; }

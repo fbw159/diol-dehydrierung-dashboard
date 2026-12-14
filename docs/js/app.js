@@ -2378,9 +2378,30 @@
     return false;
   }
 
+  const langesDatum = (iso) => {
+    const [j, mo, t] = iso.split('-').map(Number);
+    return new Date(j, mo - 1, t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+  };
+
+  /** Download des Kurzvortrags: Die Angaben stehen in docs/vortrag/vortrag.js (schreibt tools/vortrag-aktualisieren.py) */
+  function zeigeVortrag() {
+    const V = window.VORTRAG;
+    if (!V || !V.datei) return;
+    const ziel = `vortrag/${V.datei}`;
+    const format = `PowerPoint, ${V.folien}\u00a0Folien, ${zahl(V.bytes / 1e6, 1)}\u00a0MB, Stand ${langesDatum(V.stand)}`;
+    document.getElementById('vortrag-link').setAttribute('href', ziel);
+    document.getElementById('vortrag-info').textContent = `„${V.titel}“ (englisch), ${format}`;
+    const fuss = document.getElementById('vortrag-fuss-link');
+    fuss.setAttribute('href', ziel);
+    fuss.textContent = `„${V.titel}“ herunterladen`;
+    document.getElementById('vortrag-fuss-info').textContent = ` (${format}).`;
+    document.getElementById('vortrag').hidden = false;
+    document.getElementById('vortrag-fuss').hidden = false;
+  }
+
   function start() {
-    const [j, mo, t] = D.stand.split('-').map(Number);
-    document.getElementById('stand').textContent = new Date(j, mo - 1, t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+    document.getElementById('stand').textContent = langesDatum(D.stand);
+    zeigeVortrag();
     baueSchema();
     initParameter();
     // Reiter und Links innerhalb der Inhalte: Die Navigation läuft über location.hash und trägt die aktuellen

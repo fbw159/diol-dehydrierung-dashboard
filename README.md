@@ -37,6 +37,20 @@ die Nummern seiner Quellen; Zeiger oder Tastaturfokus auf einem Wert zeigen Herk
 - **Online** über den Link oben (GitHub Pages, Ordner `docs/`).
 - **Lokal:** `docs/index.html` im Browser öffnen – ohne Server, ohne Internetverbindung.
 
+## Kurzvortrag
+
+Neben dem Dashboard steht ein Kurzvortrag zum Herunterladen bereit (Knopf unter dem Ergebnis der
+Übersicht und Link im Fuß jeder Seite): `docs/vortrag/Diol-Lactone_H2-Carriers_Overview.pptx`.
+Die Angaben daneben (Titel, Folienzahl, Größe, Stand) stehen in `docs/vortrag/vortrag.js`.
+Eine geänderte Präsentation wird so übernommen:
+
+```
+python3 tools/vortrag-aktualisieren.py "<Pfad zur geänderten .pptx>"
+```
+
+Das Skript kopiert die Datei nach `docs/vortrag/`, schreibt `vortrag.js` neu und meldet
+„unverändert“, wenn sich nichts geändert hat. `npm test` prüft, dass Datei und Angaben zusammenpassen.
+
 ## Aufbau
 
 ```
@@ -48,6 +62,7 @@ docs/                     die Webseite (GitHub Pages)
   js/app.js               Oberfläche und Diagramme (ohne externe Bibliotheken)
   js/strukturen.js        Abmessungen der Strukturformeln (automatisch erzeugt)
   img/strukturen/*.svg    Strukturformeln (automatisch erzeugt)
+  vortrag/                Kurzvortrag (.pptx) zum Herunterladen und vortrag.js mit den Angaben dazu
   fonts/                  Sofia Sans (Bedienung, Tabellen, Diagramme) und STIX Two (Überschriften, Formeln,
                           Lesetext); beide SIL Open Font License, siehe OFL-*.txt
 tests/                    Prüfungen der Daten und des Rechenkerns (npm test)
@@ -91,7 +106,7 @@ dvapH: v(87.0, ['SiewertEF2026'], 'ausw', 0.7, 'Hinweis')
 ## Prüfen
 
 ```bash
-npm test                    # 30 Tests: Daten vollständig und konsistent, Rechenkern gegen Handrechnungen
+npm test                    # 34 Tests: Daten vollständig und konsistent, Rechenkern gegen Handrechnungen, Kurzvortrag
 npm install && npm run strukturen   # Strukturformeln neu erzeugen (installiert RDKit.js)
 python3 tools/nachrechnung.py       # unabhängige Nachrechnung in Python (benötigt SciPy)
 python3 tools/cp-anpassung.py       # Koeffizienten c_p(T) gegen die Messreihen (benötigt NumPy)
